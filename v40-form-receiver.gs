@@ -1,6 +1,6 @@
-// form-receiver-v39.gs
+// v40-form-receiver.gs
 /**
- * Directory form receiver (version 39: feedback limited to 5 messages per account per day)
+ * Directory form receiver (version 40: feedback limited to 5 messages per account per day; ?preview web link removed)
  * Paste the WHOLE file into Apps Script. Then Deploy > Manage deployments > pencil > New version.
  * NEVER click "New deployment".
  * BUILD: bump this line every time you paste a new copy in. Check it anytime with
@@ -25,7 +25,7 @@
 // Settings
 // ---------------------------------------------------------------
 var CLIENT_ID = '429873674496-c3ld7ru88i8b0acssaeh26adtvfok12e.apps.googleusercontent.com';
-var BUILD = '2026-11-11 — v38 pause new sign-ups after 10';
+var BUILD = '2026-12-10 — v40 feedback limit + no ?preview link';
 var SHEET_ID = '1mSNjflXI-u1B4zHkbUT2SKx7lklbE08nFwmoFFzYQvE';
 var SHEET_GID = 112379302;
 var LOGO_FOLDER_NAME = 'Directory Logos';
@@ -245,11 +245,6 @@ function authorizeOnce() {
 // ---------------------------------------------------------------
 function doGet(e) {
   var p = (e && e.parameter) || {};
-  if (p.preview) {
-    var c = CacheService.getScriptCache(), msg = 'Preview already sent in the last 2 minutes.';
-    if (!c.get('preview')) { c.put('preview', '1', 120); try { msg = previewEmails(); } catch (pe) { msg = 'Preview failed: ' + pe; } }
-    return ContentService.createTextOutput(msg);
-  }
   if (p.ping) return ContentService.createTextOutput('Directory form receiver is running. Build: ' + BUILD);
   var useCallback = p.callback && /^[A-Za-z_][\w.]*$/.test(p.callback);
   if (p.check) {
@@ -1718,7 +1713,7 @@ function healthCheck_() {
 
 // Run this once by hand. It sends you a test email so you know alerts reach you.
 // Sends one copy of every owner email (confirm, live, not approved, removed) to the boss.
-// Run it from the editor, or open the web app URL with ?preview=1 (only ever mails the boss).
+// Run it from the editor. (v40: the ?preview=1 web link is gone; anyone could open it and use up the daily email quota.)
 function previewEmails() {
   var to = ADMIN_EMAILS[0];
   var main = findSheet_(), headers = getHeaders_(main);
