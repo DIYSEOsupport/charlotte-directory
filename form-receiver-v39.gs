@@ -1,5 +1,6 @@
+// form-receiver-v39.gs
 /**
- * Directory form receiver (version 34: updated-listing live email, boss emails blue, pending rows colored New/Update/Removal)
+ * Directory form receiver (version 39: feedback limited to 5 messages per account per day)
  * Paste the WHOLE file into Apps Script. Then Deploy > Manage deployments > pencil > New version.
  * NEVER click "New deployment".
  * BUILD: bump this line every time you paste a new copy in. Check it anytime with
@@ -24,7 +25,7 @@
 // Settings
 // ---------------------------------------------------------------
 var CLIENT_ID = '429873674496-c3ld7ru88i8b0acssaeh26adtvfok12e.apps.googleusercontent.com';
-var BUILD = '2026-11-11 — v34 blue boss emails, pending type colors';
+var BUILD = '2026-11-11 — v38 pause new sign-ups after 10';
 var SHEET_ID = '1mSNjflXI-u1B4zHkbUT2SKx7lklbE08nFwmoFFzYQvE';
 var SHEET_GID = 112379302;
 var LOGO_FOLDER_NAME = 'Directory Logos';
@@ -151,8 +152,26 @@ function onOpen() {
       .addItem('Send me a test alert email', 'testBossEmail')
       .addItem('What build is live?', 'showBuild')
       .addItem('Backup now', 'backupNowMenu_')
+      .addItem('New sign-ups: how many so far?', 'signupStatusMenu_')
+      .addItem('New sign-ups: reopen (reset count to 0)', 'signupResetMenu_')
       .addToUi();
   } catch (e) { }
+}
+
+// ---------------------------------------------------------------
+// Testing cap: new businesses stop after NEW_SIGNUP_CAP. Updates and removals
+// are never blocked. Admin and DIYSEO entries do not count.
+// Reopen with the Directory menu > "New sign-ups: reopen".
+// ---------------------------------------------------------------
+var NEW_SIGNUP_CAP = 10;
+function signupCount_() { return Number(PropertiesService.getScriptProperties().getProperty('NEW_SIGNUP_COUNT') || 0); }
+function signupsFull_() { return signupCount_() >= NEW_SIGNUP_CAP; }
+function signupStatusMenu_() {
+  try { SpreadsheetApp.getUi().alert('New sign-ups', signupCount_() + ' of ' + NEW_SIGNUP_CAP + ' new businesses so far.' + (signupsFull_() ? ' New sign-ups are PAUSED.' : ''), SpreadsheetApp.getUi().ButtonSet.OK); } catch (e) { }
+}
+function signupResetMenu_() {
+  PropertiesService.getScriptProperties().setProperty('NEW_SIGNUP_COUNT', '0');
+  try { SpreadsheetApp.getUi().alert('New sign-ups', 'Reopened. ' + NEW_SIGNUP_CAP + ' more new businesses can sign up.', SpreadsheetApp.getUi().ButtonSet.OK); } catch (e) { }
 }
 
 function showBuild() {
@@ -160,7 +179,7 @@ function showBuild() {
 }
 
 // ---------------------------------------------------------------
-// Backups: a full copy of the whole spreadsheet (Full Form, Saves, Pending,
+// Backups: a full copy of the whole spreadsheet (Directory, Saves, Pending,
 // everything) goes to a "Charlotte Directory Backups" Drive folder once a day,
 // plus on demand via the "Backup now" menu item. Keeps the last 30 days; older
 // copies are trashed automatically so Drive doesn't fill up. Restoring from a
@@ -285,6 +304,13 @@ function doPost(e) {
     if (data.action === 'feedback') {
       var msg = String(data.message || '').trim().slice(0, 4000);
       if (!msg) return reply_({ ok: false, error: 'Message is empty.' });
+      // Each feedback is an email from the owner's account; cap it so one account can't burn the daily mail quota.
+      var fbProps = PropertiesService.getScriptProperties(), fbToday = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+      var fbLog = JSON.parse(fbProps.getProperty('FEEDBACK_LOG') || '{}');
+      if (fbLog.day !== fbToday) fbLog = { day: fbToday, n: {} };
+      if (!isAdmin && (fbLog.n[email] || 0) >= 5) return reply_({ ok: false, error: 'You have sent 5 messages today. Please try again tomorrow.' });
+      fbLog.n[email] = (fbLog.n[email] || 0) + 1;
+      fbProps.setProperty('FEEDBACK_LOG', JSON.stringify(fbLog));
       var shots = (data.shots || []).slice(0, 3).map(function (b64, i) {
         return Utilities.newBlob(Utilities.base64Decode(String(b64)), 'image/jpeg', 'screenshot-' + (i + 1) + '.jpg');
       });
@@ -300,7 +326,7 @@ function doPost(e) {
 
     // "Which businesses do I own?"
     if (data.action === 'mine') {
-      return reply_({ ok: true, kind: 'mine', businesses: getMine_(sheet, key, isAdmin, ownerCol, pend, email) });
+      return reply_({ ok: true, kind: 'mine', businesses: getMine_(sheet, key, isAdmin, ownerCol, pend, email), full: !isAdmin && signupsFull_() });
     }
 
     // "Remove my business" - Step 1: send confirmation email, set status to PendingRemoval
@@ -422,6 +448,8 @@ function doPost(e) {
     // Updates skip the email check (this account already owns the listing): straight to Pending
     var ckind = liveOld.length ? 'updateLive' : (oldRows.length ? 'updateWaiting' : 'new');
     var isUpdate = ckind !== 'new';
+    var countIt = !isUpdate && !isAdmin && !isDiyseo_(newName);
+    if (countIt && signupsFull_()) return reply_({ ok: false, error: 'SIGNUPS_FULL' });
     var token = isUpdate ? '' : Utilities.getUuid().replace(/-/g, '');
     var status = isUpdate ? 'Pending' : 'Unconfirmed';
     var replaces = isUpdate ? (oldName || newName) : '';
@@ -433,12 +461,14 @@ function doPost(e) {
     extra[REPLACES_HEADER] = replaces;
     extra[NOTIFIED_HEADER] = '';
     addRow_(pend, data, logoUrl, saveKey, saveEmail, extra);
+    if (countIt) PropertiesService.getScriptProperties().setProperty('NEW_SIGNUP_COUNT', String(signupCount_() + 1));
     hideRows_(pend, staleOld);
     CacheService.getScriptCache().remove('directory_csv');
 
     // Send the email now (queued mail waits on a Google timer that can take minutes). Queue it only if this fails.
     // Skip confirmation emails for DIYSEO entries
     if (!isDiyseo_(newName)) {
+      if (isUpdate) data._liveName = oldName || newName; // "See your current listing" must point at the live name
       try { sendConfirm_(sendTo, newName, token, ckind, data); }
       catch (ce) { queueMail_({ kind: 'confirm', to: sendTo, name: newName, token: token, ckind: ckind, data: data }); }
     }
@@ -533,18 +563,18 @@ function sendLink_(to, businessName, d, logoUrl, updated) {
       '<td style="vertical-align:middle"><div class="biz" style="font-family:' + HEAD + ';font-size:30px;letter-spacing:1px;color:#0e95a8;line-height:1.1">' + htmlEsc_(businessName) + '</div></td></tr></table>' +
       '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;border-collapse:collapse">' + trs + '</table>' +
       '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:22px 0 10px"><tr><td align="center" style="text-align:center">' +
-      '<table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin:0 auto"><tr><td align="center"><a href="' + htmlEsc_(listingUrl) + '" style="background:' + ORANGE + ';color:#fff;text-decoration:none;padding:12px 26px;border:3px solid ' + INK + ';border-radius:12px;font-family:' + HEAD + ';font-size:20px;letter-spacing:1.5px;display:block;text-align:center;box-shadow:3px 3px 0 ' + INK + '">SEE YOUR LISTING</a></td></tr></table>' +
+      '<table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin:0 auto"><tr><td align="center"><a href="' + htmlEsc_(listingUrl) + '" style="background:' + ORANGE + ';color:#fff;text-decoration:none;padding:12px 26px;border:3px solid ' + INK + ';border-radius:12px;font-family:' + HEAD + ';font-size:20px;letter-spacing:1.5px;display:block;text-align:center;box-shadow:3px 3px 0 ' + INK + '">' + (updated ? 'SEE YOUR UPDATED LISTING' : 'SEE YOUR LISTING') + '</a></td></tr></table>' +
       '</td></tr></table>' +
-      '<p style="font-family:' + BODY + ';font-size:14px;color:' + INK + ';line-height:1.5">Need to change or remove it? <a href="' + htmlEsc_(FORM_URL) + '" style="color:' + PURPLE + ';font-weight:bold">Open the form</a>, sign in with this same Google account, and pick &ldquo;Update my business&rdquo; or &ldquo;Remove my business&rdquo;.</p>' +
+      '<p style="font-family:' + BODY + ';font-size:14px;color:' + INK + ';line-height:1.5">Need to change or remove it? <a href="' + htmlEsc_(FORM_URL) + '" style="color:' + PURPLE + ';font-weight:bold">Open the form</a>, sign in with this same Google account, and pick &ldquo;Update your business&rdquo; or &ldquo;Remove your business&rdquo;.</p>' +
       '</td></tr>' +
       '<tr><td class="bar" style="background:' + INK + ';padding:12px 22px;font-family:' + HEAD + ';font-size:14px;letter-spacing:2px;color:' + YELLOW + ';text-align:center;line-height:1.5">CHARLOTTE COUNTY<br>SMALL BUSINESS DIRECTORY</td></tr>' +
       footerRow_() + '</table></td></tr></table></body></html>';
 
   var text = (updated ? 'Your updated listing "' + businessName + '" is now live in the directory.' : 'Your listing "' + businessName + '" is live in the directory.') + '\n\n' +
       rows.map(function (r) { return r.label + ': ' + (r.href && r.label !== 'Phone' && r.label !== 'Email' ? r.href : r.value); }).join('\n') + '\n\n' +
-      'See your listing: ' + listingUrl + '\n\n' +
+      (updated ? 'See your updated listing: ' : 'See your listing: ') + listingUrl + '\n\n' +
       'Need to change or remove it? Open the form (' + FORM_URL + '), sign in with this same Google account, ' +
-      'and pick "Update my business" or "Remove my business".\n\n' +
+      'and pick "Update your business" or "Remove your business".\n\n' +
       SITE_TEXT + '  ' + SITE_URL;
 
   var opts = {
@@ -608,8 +638,8 @@ function colNamed_(headers, name) {
 // Emails: confirm, pending, rejected (live uses sendLink_)
 // ---------------------------------------------------------------
 // Bottom of every email: your logo and website
-function footerRow_() {
-  return '<tr><td align="center" style="background:#7b3ff2;padding:8px 12px;text-align:center">' +
+function footerRow_(bg) {
+  return '<tr><td align="center" style="background:' + (bg || '#7b3ff2') + ';padding:8px 12px;text-align:center">' +
     '<a href="' + htmlEsc_(SITE_URL) + '" style="text-decoration:none;display:inline-block;vertical-align:middle">' +
     '<img src="' + htmlEsc_(QR_URL) + '" width="32" height="32" alt="DIYSEO" style="display:inline-block;vertical-align:middle;width:32px;height:32px;object-fit:contain;background:transparent;border:0;border-radius:0"></a>' +
     '</td></tr>';
@@ -658,7 +688,7 @@ function noticeHtml_(badge, businessName, paragraphs, buttonLabel, buttonHref, b
       paras + btn + afterParas + extraHtml +
       '</td></tr>' +
       '<tr><td class="bar" style="background:' + INK + ';padding:12px 22px;font-family:' + HEAD + ';font-size:14px;letter-spacing:2px;color:' + YELLOW + ';text-align:center;line-height:1.5">CHARLOTTE COUNTY<br>SMALL BUSINESS DIRECTORY</td></tr>' +
-      footerRow_() + '</table></td></tr></table></body></html>';
+      footerRow_(bg) + '</table></td></tr></table></body></html>';
 }
 
 function sendConfirm_(to, businessName, token, kind, data) {
@@ -687,7 +717,7 @@ function sendConfirm_(to, businessName, token, kind, data) {
 // Updates need no email check: just tell the owner the new version is waiting for review
 function sendUpdatePending_(to, businessName, wasLive, data) {
   data = data || {};
-  var listingUrl = DIRECTORY_URL + '?card=' + encodeURIComponent(businessName);
+  var listingUrl = DIRECTORY_URL + '?card=' + encodeURIComponent(data._liveName || businessName);
   var first = wasLive
       ? 'We got your changes. They are <b>pending</b> review. Your current listing stays up until they are approved.'
       : 'We got your changes. They replace the version you sent before and are <b>pending</b> review.';
@@ -849,7 +879,7 @@ function confirmRemoveToken_(token) {
   var lock = LockService.getScriptLock();
   try {
     lock.waitLock(20000);
-    var done = false, bizName = '', sendTo = '';
+    var done = false, bizName = '', sendTo = '', rmNames = [], rmOwners = [];
     if (/^[A-Fa-f0-9]{20,64}$/.test(token)) {
       var sheet = findSheet_();
       var pend = pendingSheet_();
@@ -870,6 +900,7 @@ function confirmRemoveToken_(token) {
           if (String(vals[i][tc]) === token && String(vals[i][sc]).trim().toLowerCase() === 'pendingremoval') {
             bizName = firstLine_(vals[i][n]);
             sendTo = ec >= 0 ? String(vals[i][ec] || '') : '';
+            rmNames.push(firstLine_(vals[i][n])); rmOwners.push(String(vals[i][colNamed_(headers, OWNER_HEADER)] || ''));
             var noteVal = nc >= 0 ? String(vals[i][nc] || '') : '';
             noteVal += ' | Confirmed removal on ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm');
             if (nc >= 0) sheet.getRange(i + 2, nc + 1).setValue(noteVal);
@@ -888,6 +919,7 @@ function confirmRemoveToken_(token) {
         for (var j = 0; j < valsP.length; j++) {
           if (String(valsP[j][tcP]) === token && String(valsP[j][scP]).trim().toLowerCase() === 'pendingremoval') {
             if (!bizName) bizName = firstLine_(valsP[j][nP]);
+            rmNames.push(firstLine_(valsP[j][nP])); rmOwners.push(String(valsP[j][colNamed_(headersPend, OWNER_HEADER)] || ''));
             if (!sendTo && ecP >= 0) sendTo = String(valsP[j][ecP] || '');
             var noteValP = ncP >= 0 ? String(valsP[j][ncP] || '') : '';
             noteValP += ' | Confirmed removal on ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm');
@@ -901,6 +933,8 @@ function confirmRemoveToken_(token) {
         }
       }
       if (done) {
+        try { markOldVersionsRemoved_([sheet, pend], rmNames, rmOwners, Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm')); }
+        catch (ovErr) { Logger.log('markOldVersionsRemoved_ failed: ' + ovErr); }
         try { moveRemovedRows_(sheet); moveRemovedRows_(pend); formatSheet_(sheet); }
         catch (mvErr) { Logger.log('moveRemovedRows_ failed: ' + mvErr); }
       }
@@ -917,6 +951,33 @@ function confirmRemoveToken_(token) {
     try { lock.releaseLock(); } catch (ignore) { }
   }
   return out;
+}
+
+// Older versions of a removed listing (same owner; same name or a name it replaced) go to the Removed tab too.
+function markOldVersionsRemoved_(sheets, names, owners, stamp) {
+  owners = owners.filter(function (o) { return o; });
+  if (!owners.length) return;
+  var keys = {};
+  names.forEach(function (nm) { if (nm) keys[nameKey_(nm)] = 1; });
+  var data = sheets.map(function (sh) {
+    var h = getHeaders_(sh), lr = sh.getLastRow();
+    return { sh: sh, n: nameCol_(h), oc: colNamed_(h, OWNER_HEADER), rc: colNamed_(h, REPLACES_HEADER), hc: colNamed_(h, HIDDEN_HEADER),
+      vals: lr >= 2 ? sh.getRange(2, 1, lr - 1, sh.getLastColumn()).getValues() : [] };
+  });
+  var seen = {}, grew = true;
+  while (grew) {
+    grew = false;
+    data.forEach(function (d, si) {
+      if (d.n < 0 || d.oc < 0 || d.hc < 0) return;
+      d.vals.forEach(function (v, i) {
+        var id = si + ':' + i;
+        if (seen[id] || !keys[nameKey_(firstLine_(v[d.n]))] || owners.indexOf(String(v[d.oc] || '')) === -1) return;
+        seen[id] = 1; grew = true;
+        if (d.rc >= 0 && String(v[d.rc] || '').trim()) keys[nameKey_(v[d.rc])] = 1;
+        if (!/^removed/i.test(String(v[d.hc] || '').trim())) d.sh.getRange(i + 2, d.hc + 1).setValue('Removed ' + stamp + ' (old version)');
+      });
+    });
+  }
 }
 
 function confirmRemovePage_(token) {
@@ -1180,7 +1241,7 @@ function setupTriggers() {
 
 // You setting Status to Approved/Rejected by hand in the Pending tab moves it to the
 // main tab (and the live directory) right away, instead of waiting for the hourly check.
-// Any hand edit to the Full Form tab (delete a row, blank it out, tweak a field) also
+// Any hand edit to the Directory tab (delete a row, blank it out, tweak a field) also
 // busts the directory cache right away, so the live site matches the sheet within a minute
 // instead of waiting up to 6 hours for the cache to expire on its own.
 function onStatusEdit_(e) {
@@ -1447,12 +1508,25 @@ function savesReply_(p, cb) {
 // ---------------------------------------------------------------
 // Email to you when a listing becomes Pending. Subject always starts with "NEW PENDING:" so you can filter it.
 // old (optional): the live version this update replaces. The email then lists what changed.
+// "&range=A5" so the Sheet link jumps to this business's newest Pending row
+function pendingRange_(pend, name) {
+  try {
+    var h = getHeaders_(pend), n = nameCol_(h), lr = pend.getLastRow();
+    if (n < 0 || lr < 2) return '';
+    var vals = pend.getRange(2, n + 1, lr - 1, 1).getValues(), key = nameKey_(name);
+    for (var i = vals.length - 1; i >= 0; i--) if (nameKey_(firstLine_(vals[i][0])) === key) return '&range=A' + (i + 2);
+  } catch (e) {}
+  return '';
+}
+
 function notifyBoss_(name, d, label, notes, old) {
   try {
     d = d || {};
     var changes = old ? listingChanges_(old, d) : [];
     var pend = pendingSheet_();
-    var pendingUrl = 'https://docs.google.com/spreadsheets/d/' + SHEET_ID + '/edit#gid=' + pend.getSheetId();
+    var pendingUrl = 'https://docs.google.com/spreadsheets/d/' + SHEET_ID + '/edit#gid=' + pend.getSheetId() + pendingRange_(pend, name);
+    // Backup for iPhone: opens the Google Sheets app directly (some mail apps drop this kind of link)
+    var appUrl = 'googlesheets://docs.google.com/spreadsheets/d/' + SHEET_ID + '/edit#gid=' + pend.getSheetId();
     var lines = [
       'Tap the link below to open the Pending tab, then set Status to Approved (goes live) or Rejected.',
       notes ? 'Why it needs you: ' + notes : '',
@@ -1469,6 +1543,7 @@ function notifyBoss_(name, d, label, notes, old) {
       'Logo: ' + (d.logoId ? 'attached below, check it before approving' : '(none)'),
       '',
       'OPEN PENDING TAB: ' + pendingUrl,
+      'Open in Sheets app (iPhone): ' + appUrl,
       '',
       SITE_TEXT + '  ' + SITE_URL
     ];
@@ -1508,8 +1583,10 @@ function notifyBoss_(name, d, label, notes, old) {
             }).join('') + '</table>'
           : '<p style="margin:0 0 16px;font-family:Arial,sans-serif;font-size:14px;color:#1a1033">(Nothing changed.)</p>');
     }
-    var html = noticeHtml_(label, name, paras, 'OPEN PENDING TAB', pendingUrl, null, null, changesHtml + info + logoHtml, BOSS_BG);
-    sendBossMail_('🔔 ' + label + ': ' + name, lines.join('\n'), logo, html);
+    var appLink = '<p style="margin:0 0 16px;font-family:Arial,sans-serif;font-size:14px;text-align:center"><a href="' + htmlEsc_(appUrl) + '" style="color:#446386;font-weight:bold">Open in Sheets app (iPhone)</a></p>';
+    var html = noticeHtml_(label, name, paras, 'OPEN PENDING TAB', pendingUrl, null, null, appLink + changesHtml + info + logoHtml, BOSS_BG);
+    // Subject icon tells new from update at a glance in the inbox
+    sendBossMail_((old ? '\u270F\uFE0F ' : '\uD83C\uDD95 ') + label + ': ' + name, lines.join('\n'), logo, html);
   } catch (e) { Logger.log('notifyBoss_ failed: ' + e); }
 }
 
@@ -1587,13 +1664,13 @@ function healthCheck_() {
   function ok(msg) { out.push('OK       ' + msg); }
   function no(msg) { out.push('PROBLEM  ' + msg); bad++; }
   var ss = SpreadsheetApp.openById(SHEET_ID), main = null, mh = [];
-  try { main = findSheet_(); mh = trimHeaders_(getHeaders_(main)); ok('Full Form tab found, ' + liveRows_(main).length + ' listings showing'); }
-  catch (e) { no('Full Form tab: ' + e); }
+  try { main = findSheet_(); mh = trimHeaders_(getHeaders_(main)); ok('Directory tab found, ' + liveRows_(main).length + ' listings showing'); }
+  catch (e) { no('Directory tab: ' + e); }
   if (main) {
     var need = [TIMESTAMP_HEADER, OWNER_HEADER, EMAIL_HEADER, HIDDEN_HEADER, STATUS_HEADER, TOKEN_HEADER, NOTES_HEADER, OTHER_HEADER];
     var missing = need.filter(function (h) { return mh.indexOf(h) < 0; });
-    if (missing.length) no('Full Form missing columns: ' + missing.join(', ') + ' (added on next submission)');
-    else ok('Full Form has all script columns');
+    if (missing.length) no('Directory missing columns: ' + missing.join(', ') + ' (added on next submission)');
+    else ok('Directory has all script columns');
   }
   var pend = ss.getSheetByName(PENDING_TAB);
   if (!pend) no('No Pending tab (made on next submission)');
@@ -1601,8 +1678,8 @@ function healthCheck_() {
     var ph = pend.getLastColumn() ? trimHeaders_(pend.getRange(1, 1, 1, pend.getLastColumn()).getValues()[0]) : [];
     var off = [];
     mh.forEach(function (h, i) { if (ph[i] !== h) off.push(String.fromCharCode(65 + (i % 26)) + ' "' + h + '" vs "' + (ph[i] || '') + '"'); });
-    if (off.length) no('Pending headers do not line up with Full Form: ' + off.slice(0, 5).join('; ') + ' (do not move Pending columns)');
-    else ok('Pending headers line up with Full Form');
+    if (off.length) no('Pending headers do not line up with Directory: ' + off.slice(0, 5).join('; ') + ' (do not move Pending columns)');
+    else ok('Pending headers line up with Directory');
     var sc = ph.indexOf(STATUS_HEADER), counts = {};
     if (sc >= 0 && pend.getLastRow() > 1) {
       pend.getRange(2, 1, pend.getLastRow() - 1, ph.length).getValues().forEach(function (r) {
@@ -1964,6 +2041,7 @@ function rowObj_(headers, r) {
   o.describe = typeLine + '\n\n' + descVal;
   var m = /[?&]id=([\w-]+)/.exec(o.logo || '');
   o.logoId = m ? m[1] : '';
+  if (!m && /^https?:\/\//.test(o.logo || '')) o.logoUrl = o.logo; // non-Drive logo (e.g. dummy-logos/*.png) so the update form can show it
   delete o.logo;
   o.businessName = o.businessName || r.name;
   return o;
