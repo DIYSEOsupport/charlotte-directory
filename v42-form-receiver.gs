@@ -1,5 +1,6 @@
+// v42-form-receiver.gs
 /**
- * Directory form receiver (version 36: email links land on the right listing/row; boss email has an Open in Sheets app link)
+ * Directory form receiver (version 42: reminder emails for Unconfirmed sign-ups at 2 and 5 days; Rejected after 14 days)
  * Paste the WHOLE file into Apps Script. Then Deploy > Manage deployments > pencil > New version.
  * NEVER click "New deployment".
  * BUILD: bump this line every time you paste a new copy in. Check it anytime with
@@ -24,7 +25,7 @@
 // Settings
 // ---------------------------------------------------------------
 var CLIENT_ID = '429873674496-c3ld7ru88i8b0acssaeh26adtvfok12e.apps.googleusercontent.com';
-var BUILD = '2026-11-11 — v36 links land on listing';
+var BUILD = '2026-12-10 — v42 unconfirmed reminders';
 var SHEET_ID = '1mSNjflXI-u1B4zHkbUT2SKx7lklbE08nFwmoFFzYQvE';
 var SHEET_GID = 112379302;
 var LOGO_FOLDER_NAME = 'Directory Logos';
@@ -150,9 +151,34 @@ function onOpen() {
       .addItem('Refresh the public directory now', 'refreshDirectoryNow')
       .addItem('Send me a test alert email', 'testBossEmail')
       .addItem('What build is live?', 'showBuild')
+      .addItem('Health check', 'healthCheckMenu_')
       .addItem('Backup now', 'backupNowMenu_')
+      .addItem('New sign-ups: how many so far?', 'signupStatusMenu_')
+      .addItem('New sign-ups: reopen (reset count to 0)', 'signupResetMenu_')
       .addToUi();
   } catch (e) { }
+}
+
+// ---------------------------------------------------------------
+// Testing cap: new businesses stop after NEW_SIGNUP_CAP. Updates and removals
+// are never blocked. Admin and DIYSEO entries do not count.
+// Reopen with the Directory menu > "New sign-ups: reopen".
+// ---------------------------------------------------------------
+var NEW_SIGNUP_CAP = 10;
+function signupCount_() { return Number(PropertiesService.getScriptProperties().getProperty('NEW_SIGNUP_COUNT') || 0); }
+function signupsFull_() { return signupCount_() >= NEW_SIGNUP_CAP; }
+function signupStatusMenu_() {
+  try { SpreadsheetApp.getUi().alert('New sign-ups', signupCount_() + ' of ' + NEW_SIGNUP_CAP + ' new businesses so far.' + (signupsFull_() ? ' New sign-ups are PAUSED.' : ''), SpreadsheetApp.getUi().ButtonSet.OK); } catch (e) { }
+}
+function signupResetMenu_() {
+  PropertiesService.getScriptProperties().setProperty('NEW_SIGNUP_COUNT', '0');
+  try { SpreadsheetApp.getUi().alert('New sign-ups', 'Reopened. ' + NEW_SIGNUP_CAP + ' more new businesses can sign up.', SpreadsheetApp.getUi().ButtonSet.OK); } catch (e) { }
+}
+
+// v41: the ?check web link is gone (anyone could see counts and email quota); run it from the menu instead.
+function healthCheckMenu_() {
+  var rep; try { rep = healthCheck_(); } catch (ce) { rep = 'Check failed: ' + ce; }
+  try { SpreadsheetApp.getUi().alert('Health check', rep, SpreadsheetApp.getUi().ButtonSet.OK); } catch (e) { Logger.log(rep); }
 }
 
 function showBuild() {
@@ -226,18 +252,8 @@ function authorizeOnce() {
 // ---------------------------------------------------------------
 function doGet(e) {
   var p = (e && e.parameter) || {};
-  if (p.preview) {
-    var c = CacheService.getScriptCache(), msg = 'Preview already sent in the last 2 minutes.';
-    if (!c.get('preview')) { c.put('preview', '1', 120); try { msg = previewEmails(); } catch (pe) { msg = 'Preview failed: ' + pe; } }
-    return ContentService.createTextOutput(msg);
-  }
   if (p.ping) return ContentService.createTextOutput('Directory form receiver is running. Build: ' + BUILD);
   var useCallback = p.callback && /^[A-Za-z_][\w.]*$/.test(p.callback);
-  if (p.check) {
-    var rep; try { rep = healthCheck_(); } catch (ce) { rep = 'Check failed: ' + ce; }
-    if (useCallback) return ContentService.createTextOutput(p.callback + '(' + JSON.stringify(rep) + ');').setMimeType(ContentService.MimeType.JAVASCRIPT);
-    return ContentService.createTextOutput(rep);
-  }
   if (p.logo && useCallback) return logoReply_(p.logo, p.callback);
   if (p.saves && useCallback) return savesReply_(p, p.callback);
   if (p.pending && useCallback) return pendingReply_(p, p.callback);
@@ -285,6 +301,13 @@ function doPost(e) {
     if (data.action === 'feedback') {
       var msg = String(data.message || '').trim().slice(0, 4000);
       if (!msg) return reply_({ ok: false, error: 'Message is empty.' });
+      // Each feedback is an email from the owner's account; cap it so one account can't burn the daily mail quota.
+      var fbProps = PropertiesService.getScriptProperties(), fbToday = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+      var fbLog = JSON.parse(fbProps.getProperty('FEEDBACK_LOG') || '{}');
+      if (fbLog.day !== fbToday) fbLog = { day: fbToday, n: {} };
+      if (!isAdmin && (fbLog.n[email] || 0) >= 5) return reply_({ ok: false, error: 'You have sent 5 messages today. Please try again tomorrow.' });
+      fbLog.n[email] = (fbLog.n[email] || 0) + 1;
+      fbProps.setProperty('FEEDBACK_LOG', JSON.stringify(fbLog));
       var shots = (data.shots || []).slice(0, 3).map(function (b64, i) {
         return Utilities.newBlob(Utilities.base64Decode(String(b64)), 'image/jpeg', 'screenshot-' + (i + 1) + '.jpg');
       });
@@ -300,7 +323,7 @@ function doPost(e) {
 
     // "Which businesses do I own?"
     if (data.action === 'mine') {
-      return reply_({ ok: true, kind: 'mine', businesses: getMine_(sheet, key, isAdmin, ownerCol, pend, email) });
+      return reply_({ ok: true, kind: 'mine', businesses: getMine_(sheet, key, isAdmin, ownerCol, pend, email), full: !isAdmin && signupsFull_() });
     }
 
     // "Remove my business" - Step 1: send confirmation email, set status to PendingRemoval
@@ -422,6 +445,8 @@ function doPost(e) {
     // Updates skip the email check (this account already owns the listing): straight to Pending
     var ckind = liveOld.length ? 'updateLive' : (oldRows.length ? 'updateWaiting' : 'new');
     var isUpdate = ckind !== 'new';
+    var countIt = !isUpdate && !isAdmin && !isDiyseo_(newName);
+    if (countIt && signupsFull_()) return reply_({ ok: false, error: 'SIGNUPS_FULL' });
     var token = isUpdate ? '' : Utilities.getUuid().replace(/-/g, '');
     var status = isUpdate ? 'Pending' : 'Unconfirmed';
     var replaces = isUpdate ? (oldName || newName) : '';
@@ -433,6 +458,7 @@ function doPost(e) {
     extra[REPLACES_HEADER] = replaces;
     extra[NOTIFIED_HEADER] = '';
     addRow_(pend, data, logoUrl, saveKey, saveEmail, extra);
+    if (countIt) PropertiesService.getScriptProperties().setProperty('NEW_SIGNUP_COUNT', String(signupCount_() + 1));
     hideRows_(pend, staleOld);
     CacheService.getScriptCache().remove('directory_csv');
 
@@ -534,18 +560,18 @@ function sendLink_(to, businessName, d, logoUrl, updated) {
       '<td style="vertical-align:middle"><div class="biz" style="font-family:' + HEAD + ';font-size:30px;letter-spacing:1px;color:#0e95a8;line-height:1.1">' + htmlEsc_(businessName) + '</div></td></tr></table>' +
       '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;border-collapse:collapse">' + trs + '</table>' +
       '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:22px 0 10px"><tr><td align="center" style="text-align:center">' +
-      '<table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin:0 auto"><tr><td align="center"><a href="' + htmlEsc_(listingUrl) + '" style="background:' + ORANGE + ';color:#fff;text-decoration:none;padding:12px 26px;border:3px solid ' + INK + ';border-radius:12px;font-family:' + HEAD + ';font-size:20px;letter-spacing:1.5px;display:block;text-align:center;box-shadow:3px 3px 0 ' + INK + '">SEE YOUR LISTING</a></td></tr></table>' +
+      '<table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin:0 auto"><tr><td align="center"><a href="' + htmlEsc_(listingUrl) + '" style="background:' + ORANGE + ';color:#fff;text-decoration:none;padding:12px 26px;border:3px solid ' + INK + ';border-radius:12px;font-family:' + HEAD + ';font-size:20px;letter-spacing:1.5px;display:block;text-align:center;box-shadow:3px 3px 0 ' + INK + '">' + (updated ? 'SEE YOUR UPDATED LISTING' : 'SEE YOUR LISTING') + '</a></td></tr></table>' +
       '</td></tr></table>' +
-      '<p style="font-family:' + BODY + ';font-size:14px;color:' + INK + ';line-height:1.5">Need to change or remove it? <a href="' + htmlEsc_(FORM_URL) + '" style="color:' + PURPLE + ';font-weight:bold">Open the form</a>, sign in with this same Google account, and pick &ldquo;Update my business&rdquo; or &ldquo;Remove my business&rdquo;.</p>' +
+      '<p style="font-family:' + BODY + ';font-size:14px;color:' + INK + ';line-height:1.5">Need to change or remove it? <a href="' + htmlEsc_(FORM_URL) + '" style="color:' + PURPLE + ';font-weight:bold">Open the form</a>, sign in with this same Google account, and pick &ldquo;Update your business&rdquo; or &ldquo;Remove your business&rdquo;.</p>' +
       '</td></tr>' +
       '<tr><td class="bar" style="background:' + INK + ';padding:12px 22px;font-family:' + HEAD + ';font-size:14px;letter-spacing:2px;color:' + YELLOW + ';text-align:center;line-height:1.5">CHARLOTTE COUNTY<br>SMALL BUSINESS DIRECTORY</td></tr>' +
       footerRow_() + '</table></td></tr></table></body></html>';
 
   var text = (updated ? 'Your updated listing "' + businessName + '" is now live in the directory.' : 'Your listing "' + businessName + '" is live in the directory.') + '\n\n' +
       rows.map(function (r) { return r.label + ': ' + (r.href && r.label !== 'Phone' && r.label !== 'Email' ? r.href : r.value); }).join('\n') + '\n\n' +
-      'See your listing: ' + listingUrl + '\n\n' +
+      (updated ? 'See your updated listing: ' : 'See your listing: ') + listingUrl + '\n\n' +
       'Need to change or remove it? Open the form (' + FORM_URL + '), sign in with this same Google account, ' +
-      'and pick "Update my business" or "Remove my business".\n\n' +
+      'and pick "Update your business" or "Remove your business".\n\n' +
       SITE_TEXT + '  ' + SITE_URL;
 
   var opts = {
@@ -1344,6 +1370,7 @@ function runChecks() {
       }
     });
 
+    remindUnconfirmed_(sheet);
     movePendingDecisions_(main, sheet);
     finishRows_(main);
     try { CacheService.getScriptCache().remove('directory_csv'); } catch (ce0) { }
@@ -1352,6 +1379,46 @@ function runChecks() {
   } finally {
     try { lock.releaseLock(); } catch (ignore) { }
   }
+}
+
+// v42: Unconfirmed sign-ups get a reminder after 2 days and another after 5. After 14 days the row
+// is set to Rejected, which movePendingDecisions_ moves to the Rejected tab without emailing anyone.
+var REMINDERS_HEADER = 'Reminders Sent (private)';
+function remindUnconfirmed_(pend) {
+  ensureColumns_(pend, [REMINDERS_HEADER]);
+  var headers = trimHeaders_(getHeaders_(pend));
+  var sc = colNamed_(headers, STATUS_HEADER), tkc = colNamed_(headers, TOKEN_HEADER), ec = colNamed_(headers, EMAIL_HEADER);
+  var nc = colNamed_(headers, NOTES_HEADER), rmc = colNamed_(headers, REMINDERS_HEADER), tsc = colByKey_(headers, 'timestamp');
+  if (sc < 0 || tkc < 0 || rmc < 0 || tsc < 0) return;
+  var now = Date.now(), DAY = 24 * 60 * 60 * 1000;
+  liveRows_(pend).forEach(function (o) {
+    if (String(o.vals[sc] || '').trim().toLowerCase() !== 'unconfirmed') return;
+    var token = String(o.vals[tkc] || '').trim();
+    if (!token || isDiyseo_(o.name) || !(o.vals[tsc] instanceof Date)) return;
+    var age = (now - o.vals[tsc].getTime()) / DAY, sent = Number(o.vals[rmc] || 0);
+    var stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm');
+    if (age >= 14) {
+      pend.getRange(o.row, sc + 1).setValue('Rejected');
+      if (nc >= 0) pend.getRange(o.row, nc + 1).setValue(stamp + ' - Never confirmed their email (14 days)');
+      return;
+    }
+    if (!((sent === 0 && age >= 2) || (sent === 1 && age >= 5))) return;
+    var d = rowObj_(headers, o);
+    var to = String(d.email || '').trim().toLowerCase() || (ec >= 0 ? String(o.vals[ec] || '') : '');
+    if (!to) return;
+    try { sendConfirmReminder_(to, o.name, token); pend.getRange(o.row, rmc + 1).setValue(sent + 1); }
+    catch (me) { Logger.log('Reminder failed for ' + o.name + ': ' + me); }
+  });
+}
+
+function sendConfirmReminder_(to, businessName, token) {
+  var link = DIRECTORY_URL + '?confirm=' + encodeURIComponent(token);
+  var html = noticeHtml_('CONFIRM YOUR EMAIL', businessName, [
+    'Your listing for <b>' + htmlEsc_(businessName) + '</b> is waiting.',
+    'Tap the button below to confirm this email is yours. Then we check your listing and put it live.'
+  ], 'CONFIRM MY EMAIL', link, null, ['Not you? Ignore this email.']);
+  var text = 'Your listing for ' + businessName + ' is waiting.\n\nTap to confirm this email is yours. Then we check your listing and put it live:\n' + link + '\n\nNot you? Ignore this email.';
+  sendMail_(to, 'Reminder: confirm your listing for ' + businessName, text, html);
 }
 
 // Rows set to Approved (by the check or by you) go live and the owner is told. Rows set to Rejected are removed.
@@ -1689,7 +1756,7 @@ function healthCheck_() {
 
 // Run this once by hand. It sends you a test email so you know alerts reach you.
 // Sends one copy of every owner email (confirm, live, not approved, removed) to the boss.
-// Run it from the editor, or open the web app URL with ?preview=1 (only ever mails the boss).
+// Run it from the editor. (v40: the ?preview=1 web link is gone; anyone could open it and use up the daily email quota.)
 function previewEmails() {
   var to = ADMIN_EMAILS[0];
   var main = findSheet_(), headers = getHeaders_(main);
@@ -2012,6 +2079,7 @@ function rowObj_(headers, r) {
   o.describe = typeLine + '\n\n' + descVal;
   var m = /[?&]id=([\w-]+)/.exec(o.logo || '');
   o.logoId = m ? m[1] : '';
+  if (!m && /^https?:\/\//.test(o.logo || '')) o.logoUrl = o.logo; // non-Drive logo (e.g. dummy-logos/*.png) so the update form can show it
   delete o.logo;
   o.businessName = o.businessName || r.name;
   return o;
