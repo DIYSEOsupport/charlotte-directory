@@ -76,6 +76,7 @@
       '#saveTip .st-hw{color:#fff;width:20px;height:20px;flex:0 0 20px}' +
       '#saveTip .st-how{font-size:15px;line-height:1.6;color:#1a1033;text-align:left}#saveTip .st-how .st-hs{width:18px;height:18px;vertical-align:-4px;color:#5b2a86}' +
       '#saveTip #stInstall{display:flex;align-items:center;gap:6px}' +
+      '#saveTip .st-two{display:flex;gap:10px;margin-top:8px}#saveTip .st-two .st-go{margin:0;flex:1;text-align:center}' +
       '#saveTip .st-ok{display:none;margin:6px 0 0;font-size:13px;color:#1a1033}';
     document.head.appendChild(css);
 
@@ -96,11 +97,30 @@
     var icOpen = svg('M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5');
     var icStar = svg('M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.3-4.1 5.9-.9z');
     var icHome = svg('M4 11l8-7 8 7M6 9.5V20h12V9.5M12 12v5M9.5 14.5h5');
+    /* Step 1 (open in a real browser) only where needed:
+       - already in a browser we can recognize (Chrome/Firefox/Edge on iPhone, regular browser on Android): no step 1
+       - Android app browser: one button, opens their default browser
+       - iPhone Safari or an app's Safari viewer (they look the same): Open in Safari button + copy link for other browsers
+         (iPhone websites can't open the default browser; only Safari or Chrome by name) */
+    var realChromeIOS = /CriOS/.test(ua) && typeof window.__gCrWeb !== 'undefined';
+    var otherIOS = /FxiOS|EdgiOS|OPiOS|DuckDuckGo/.test(ua);
+    var androidApp = /Android/i.test(ua) && /; wv\)|FBAN|FBAV|Instagram|Nextdoor/i.test(ua);
+    var step1 = '', n0 = 0;
+    if (ios && !realChromeIOS && !otherIOS) {
+      step1 = '<div class="st-sec"><div class="st-sh"><span class="st-num">1</span>' + icOpen + 'Open in your browser</div>' +
+        '<a class="st-go" href="x-safari-https://' + bare + '">Open in Safari</a>' +
+        '<button type="button" class="st-lnk" id="stCopy">Or copy link for another browser</button>' +
+        '<div class="st-ok" id="stOk">&#10003; Copied! Paste it in your browser.</div></div>';
+      n0 = 1;
+    } else if (androidApp) {
+      step1 = '<div class="st-sec st-one"><span class="st-num">1</span><a class="st-go" href="' + openHref + '">' + icOpen.replace('st-hi', 'st-hi st-hw') + ' Open in browser</a></div>';
+      n0 = 1;
+    }
     d.innerHTML = phone ?
       '<div class="st-bx"><div class="st-hd" id="stT">Keep the<br>Directory handy!</div>' +
-      '<div class="st-sec st-one"><span class="st-num">1</span><a class="st-go" id="stOpen" href="' + openHref + '">' + icOpen.replace('st-hi', 'st-hi st-hw') + ' Open in browser</a></div>' +
-      '<div class="st-sec"><div class="st-sh"><span class="st-num">2</span>' + icStar + 'Bookmark it</div></div>' +
-      '<div class="st-sec"><div class="st-sh"><span class="st-num">3</span>' + icHome + 'Save as an app</div>' +
+      step1 +
+      '<div class="st-sec"><div class="st-sh"><span class="st-num">' + (n0 + 1) + '</span>' + icStar + 'Bookmark it</div></div>' +
+      '<div class="st-sec"><div class="st-sh"><span class="st-num">' + (n0 + 2) + '</span>' + icHome + 'Save as an app</div>' +
       '<div class="st-pic"><div class="st-phn"><div class="st-scr">' + grid + '</div></div>' +
       '<div class="st-how" id="stHow">Tap ' + menuIcon + '<br>then ' + icHome.replace('st-hi', 'st-hi st-hs') + ' <b>Add to Home Screen</b></div>' +
       '<button type="button" class="st-go" id="stInstall" style="display:none;width:auto;padding:8px 14px">' + icHome.replace('st-hi', 'st-hi st-hw') + ' Save app</button></div></div>' +

@@ -8,6 +8,8 @@ Read this first. Then do "NEXT STEPS" in order.
 1. **Deletion:** user asked to come back to "deletion." Ask user what this means before doing anything.
 2. ~~Shorten the pop-up~~ DONE Dec 11. Pop-up (`save-tip.js`) is now: phones = 1 Open in browser (button), 2 Bookmark it, 3 Save as an app (phone picture + "Tap Share/⋮ then Add to Home Screen"; Android gets a real "Save app" button via beforeinstallprompt). Computers = browser picture + "Bookmark it!". Classes are prefixed `st-` so the directory's CSS can't clash.
    - `manifest.webmanifest` display changed "browser" → "minimal-ui" so Android can install it (iPhone not affected).
+   - Step 1 (open in browser) shows only where needed: iPhone Safari / app Safari viewer = "Open in Safari" button + "Or copy link for another browser" (iPhone websites can't open the default browser). Already in Chrome/Firefox/Edge on iPhone or a normal Android browser = no step 1. Android inside an app = "Open in browser" (opens default browser).
+   - FYI: in Nextdoor's viewer, the compass icon (bottom right) opens the default browser. User chose not to use it in instructions.
 3. ~~Pop-up does not show inside Nextdoor~~ DONE: it works there (tested with `?savetip=1`). It only shows on first visit + one reminder a day later, and the user's phone had already used its first showing.
 
 Open in browser button (iPhone): iPhone asks "Open in Safari?" first. Websites can't skip that or pick the default browser; Apple only allows Safari. User chose to keep the button as "Open in browser."
