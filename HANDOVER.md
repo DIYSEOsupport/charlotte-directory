@@ -7,9 +7,11 @@ Read this first. Then do "NEXT STEPS" in order.
 ## TO DO — come back to (added Dec 11)
 1. **Deletion:** user asked to come back to "deletion." Ask user what this means before doing anything.
 2. **Shorten the "Keep the Directory handy!" pop-up** (`save-tip.js`): user finds it confusing. Make it shorter/simpler.
-3. **Pop-up does not show inside Nextdoor** (blue text link, iPhone). It DOES show in Chrome. Find out why.
+3. ~~Pop-up does not show inside Nextdoor~~ DONE: it works there (tested with `?savetip=1`). It only shows on first visit + one reminder a day later, and the user's phone had already used its first showing.
 
-Found Dec 11: in a Nextdoor post, the blue TEXT link opens in a viewer where Google sign-in WORKS. The link PREVIEW BOX gives a blank screen after "Sign in with Google." User removed the preview boxes from her posts. When posting new links: tap the X on the preview box before posting.
+Open in browser button (iPhone): iPhone asks "Open in Safari?" first. Websites can't skip that or pick the default browser; Apple only allows Safari. User chose to keep the button as "Open in browser."
+
+Found Dec 11: in a Nextdoor post, the blue TEXT link opens in a viewer where Google sign-in WORKS. The link PREVIEW BOX gives a blank screen after "Sign in with Google." User removed the preview boxes from her posts. Nextdoor only lets you remove the box AFTER posting: post, then Edit, then tap the X on the preview box.
 
 ## 0a. UPDATE Dec 11
 - Found why nobody signs up: inside the Nextdoor app, Google sign-in shows a blank screen. On iPhone, Nextdoor opens links in Apple's Safari viewer, which looks exactly like Safari, so it can't be detected.
