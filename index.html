@@ -2135,12 +2135,25 @@ $('fbSend').addEventListener('click',function(){
   fm.method='POST';fm.action=CSV_URL;fm.target='fbFrame';fm.style.display='none';
   var ta=document.createElement('textarea');ta.name='payload';
   ta.value=JSON.stringify({action:'feedback',message:msg,idToken:acct.token,shots:fbShots.map(function(u){return u.split(',')[1]})});
+  var fin=false,timer;
+  /* the script's reply says if it was sent or why not (e.g. 5 messages today); no reply in 15s = assume sent */
+  function done(m){
+    window.removeEventListener('message',onMsg);clearTimeout(timer);if(fin)return;fin=true;
+    $('fbSend').disabled=false;
+    if(m&&m.ok===false){errPop('Not sent',[m.error==='LOGIN_EXPIRED'?'Your login expired. Log in again, then send it.':m.error]);return}
+    errPop('Thanks, neighbor!',['We got your feedback. We read every message and will reach out if we need more info.'],true);
+    $('fbMsg').value='';fbShots=[];drawShots();
+  }
+  function onMsg(ev){
+    var host=String(ev.origin||'').replace(/^https?:\/\//,'');
+    if(!/(googleusercontent|google)\.com$/.test(host))return;
+    var m=ev.data;if(!m||!m.dirForm||(m.kind!=='feedback'&&m.ok!==false))return;
+    done(m);
+  }
+  window.addEventListener('message',onMsg);
+  timer=setTimeout(function(){done(null)},15000);
   fm.appendChild(ta);document.body.appendChild(fm);fm.submit();
   setTimeout(function(){if(fm.parentNode)fm.parentNode.removeChild(fm)},1000);
-  setTimeout(function(){
-    $('fbSend').disabled=false;errPop('Thanks, neighbor!',['We got your feedback. We read every message and will reach out if we need more info.'],true);
-    $('fbMsg').value='';fbShots=[];drawShots();
-  },800);
 });
 /* #feedback link (from posts) opens the feedback box */
 function openFb(){if(location.hash==='#feedback'){var d=$('fbBox');d.open=true;setTimeout(function(){d.scrollIntoView({behavior:'smooth',block:'center'})},600)}}
