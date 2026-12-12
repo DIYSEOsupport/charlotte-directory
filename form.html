@@ -285,20 +285,6 @@ button.opt{width:100%;text-align:left;color:var(--ink);-webkit-appearance:none;a
   var homeApp=window.navigator.standalone===true||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches);
   var inApp=/Nextdoor|FBAN|FBAV|FB_IAB|Instagram|Snapchat|LinkedInApp|Line\//i.test(ua)||
     (!homeApp&&ios&&!/Safari\//.test(ua))||(android&&/; wv\)/.test(ua));
-  if(/[?&]diag=1/.test(q)){ /* hidden test mode: shows browser details */
-    var extra=[];try{var f=document.createElement('iframe');f.style.display='none';document.documentElement.appendChild(f);
-      var base={};Object.getOwnPropertyNames(f.contentWindow).forEach(function(k){base[k]=1});
-      Object.getOwnPropertyNames(window).forEach(function(k){if(!base[k])extra.push(k)});f.remove()}catch(e){extra.push('ERR '+e)}
-    var w=window.webkit,lines=['UA: '+ua,'gCrWeb: '+typeof window.__gCrWeb,'webkit: '+typeof w,
-      'msgHandlers: '+(w&&w.messageHandlers?Object.keys(w.messageHandlers).join(',')||'(object)':'none'),
-      'standalone: '+navigator.standalone,'vendor: '+navigator.vendor,'referrer: '+document.referrer,
-      'opener: '+(window.opener?'yes':'no'),'history: '+history.length,'would show popup: '+inApp,
-      'extra globals: '+extra.join(', ')];
-    var d=document.createElement('pre');d.style.cssText='text-transform:none;position:fixed;top:0;left:0;right:0;z-index:100000;background:#fff;color:#000;font:12px/1.35 monospace;white-space:pre-wrap;word-break:break-all;padding:10px;margin:0;border-bottom:3px solid #000;max-height:70vh;overflow:auto';
-    d.textContent=lines.join('\n');
-    (document.body?Promise.resolve():new Promise(function(r){document.addEventListener('DOMContentLoaded',r)})).then(function(){document.body.appendChild(d)});
-    return;
-  }
   if(/[?&]inapp=1/.test(q))inApp=true;
   if(/[?&]inapp=0/.test(q))inApp=false;
   if(!inApp)return;
