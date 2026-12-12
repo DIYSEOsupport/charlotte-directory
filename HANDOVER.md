@@ -14,7 +14,8 @@ Read this first. It shows how things are NOW. Old history is cut out.
 4. When the email script gets a new version, change the **Current versions** table. Only the newest version goes there.
 5. Unclear item? Write exactly what is unknown + "ask user." Never guess.
 6. Change the "Last updated" date.
-7. The copy of this file in the Claude project (`claude/HANDOVER.md`) only points here. Don't keep a second full copy there.
+7. **Never throw notes away.** Before cutting old text from this file, paste it word for word at the top of `HANDOVER-ARCHIVE.md` with the date.
+8. Want old details (old steps, old scripts, how things got built)? Look in `HANDOVER-ARCHIVE.md`.
 
 ---
 
