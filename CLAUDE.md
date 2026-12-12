@@ -1,3 +1,5 @@
+@AGENTS.md
+
 # Charlotte County Directory — read first
 
 0. At the start of every session, run `git pull` first, so this folder matches GitHub.

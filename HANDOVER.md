@@ -23,7 +23,12 @@ Read this first. It shows how things are NOW. Old history is cut out.
 
 1. **Deletion — unknown.** Back in Dec, the user said "come back to deletion." Nobody knows what it means, the user included. Do nothing about it. Only if the user brings it up again, ask what they mean.
 2. **Get 5–10 testers signed up.** As of Dec 12: 1 tester signed up earlier (she used a texted link). No replies yet to the newer outreach. Outreach texts are in "Outreach texts" below.
-3. **Check email script v39 is live.** Unknown whether the user pasted v39 into script.google.com. Test: open any recent directory email and look at the bottom. If it has the DIYSEO logo + `diyseosupport.gumroad.com`, v39 is live. If not, paste v39 + deploy (steps in "Email script").
+3. **Email footer missing from live v42. Ask user.** On Nov 13 a different "v39" (commit `09550d6`, GitHub side) added a brand footer to every email: DIYSEO logo + `DIYSEO.support@gmail.com` + `diyseosupport.gumroad.com` link. The local v39 → v42 line never got it, and the Dec 10 merge dropped that file. Live v42 has the logo + from-address but no gumroad link. Ask user if it should come back as v43.
+4. **Check the first v42 run.** In the Pending tab, `Reminders Sent (private)` fills in on Unconfirmed rows over 2 days old. Notes say "Never confirmed their email (14 days)" on any row moved to Rejected.
+5. **Spam test.** Send the confirmation email to a mail-tester.com address and read the score. No code change. Ask user: submit a test listing with the mail-tester address, or add an editor-only function that sends one confirm email to a given address?
+6. **Optional, not approved. Ask user.** Make the `index.html` feedback box show the "5 messages today" error instead of always "Thanks, neighbor!".
+
+Skipped by owner: Day 3/Day 7 follow-up (onboarding) emails.
 
 ---
 
@@ -32,10 +37,12 @@ Read this first. It shows how things are NOW. Old history is cut out.
 | Thing | Current | Where it runs |
 |---|---|---|
 | Website (directory + form) | whatever is on `main` | GitHub Pages, auto-deploys on push (1–2 min) |
-| Email/backend script | **`form-receiver-v39.gs`** | script.google.com (NOT auto) |
+| Email/backend script | **`v42-form-receiver.gs`** | script.google.com (NOT auto). Apps Script version 85, label "v42". Checked live Dec 12: `?ping=1` says "v42 unconfirmed reminders" |
 
-- `form-receiver-v34.gs` to `v38.gs` in the repo = **old backups only**. Each change got saved as a new copy. They do not run. Don't delete them unless the user says so.
-- Only the copy pasted into script.google.com actually runs.
+- `v40-form-receiver.gs`, `v41-form-receiver.gs` in the repo = **old backups only**. They do not run. v34, v35 in the Drive archive; v36–v38 in local `archive/` (not in repo). Undo logs: `<Drive archive>/charlotte-directory/scripts/undo-2026-12-10.json`, `~/Reports/undo/charlotte-directory-undo-2026-12-10.json`.
+- Script names: version first, `vNN-form-receiver.gs`. Line 1 of each file = its name (`// v42-form-receiver.gs`).
+- Only the deployed copy in script.google.com actually runs.
+- Ping: https://script.google.com/macros/s/AKfycbw3yK823DH4sQqc1nFkvPKMbAhq2-oa0jrXDS_af_bXADEdrayXn5_XUrvfQE5gSx7wJg/exec?ping=1
 
 ---
 
@@ -50,10 +57,11 @@ A free local business directory for Charlotte County, shared on Nextdoor.
 - **Nextdoor group:** Business Owners of Charlotte County. https://nextdoor.com/g/zw0fbnorq. 200+ members, started a few months before Dec 2026. Group header image = `hero.jpg`.
 
 ### Email script (how to deploy)
-1. Open the newest `form-receiver-vNN.gs` (now v39). Copy all of it.
-2. script.google.com → paste over the old code → Save.
-3. Deploy → Manage deployments → pencil icon → Version: **New version** → Deploy.
-4. When you make a change: save it as the next number (v40), then fix "Current versions" above.
+Claude deploys it with clasp (signed in as diyseo.support@gmail.com). The user does not paste. Rules: `~/AGENTS.md`, skill `script-versions`.
+1. A change = a new file with the next number (`v43-form-receiver.gs`). Never edit the current one in place. Keep the newest 5, archive older.
+2. clasp: pull live first, check it matches the previous version, push, redeploy the existing web app deployment with the version as label (e.g. "v43"), check `?ping=1`.
+3. clasp working copy: scratchpad `clasp2/<Script ID>/` (temporary; re-create with `clasp clone <Script ID>` if gone). Script ID and deployment: `AGENTS.md` (local only).
+4. Fix "Current versions" above.
 
 ---
 
@@ -75,7 +83,10 @@ A free local business directory for Charlotte County, shared on Nextdoor.
 | `infographic/how-customers-see-share-save.png` | 1800×1800 square post picture (3 steps + QR panel) |
 | `infographic/` (other) | Flyers, "honk" print files, video files |
 | `dummy-logos/` | Fake logos for demo listings only |
-| `form-receiver-v39.gs` | **Current** email script. v34–v38 = old backups |
+| `v42-form-receiver.gs` | **Current** email script. `v40-`, `v41-form-receiver.gs` = old backups |
+| `HANDOVER.md` | This file. The only handover |
+| `HANDOVER-ARCHIVE.md` | Old handover text, word for word |
+| `CLAUDE.md` | Agent start rules |
 | `BRAND.md` | Brand colors, fonts, logo rules |
 | `tests/`, `playwright.config.ts`, `scripts/test-submit.js` | Tests |
 
@@ -94,9 +105,13 @@ A free local business directory for Charlotte County, shared on Nextdoor.
 
 - App icon = "CC Directory" (purple, cream card, pink CC, yellow DIRECTORY pill)
 - New DIYSEO round logo in emails + directory/form footers
-- Email script v39: footer on every email = DIYSEO logo + `DIYSEO.support@gmail.com` + gumroad link (needs paste check, see TO DO 3)
+- Email script v39 (Nov 13, commit `09550d6`): footer on every email = DIYSEO logo + `DIYSEO.support@gmail.com` + gumroad link. **Not in live v42**, see TO DO 3
+- Script v39/v40 (Dec 10): feedback capped at 5 messages per account per day (`FEEDBACK_LOG` script property); public `?preview` link removed
+- Script v41 (Dec 10): public `?check` link removed; Sheet > Directory menu > **Health check** (`healthCheckMenu_`)
+- Script v42 (Dec 10): Unconfirmed sign-ups get a reminder email at 2 days and 5 days (`remindUnconfirmed_`, `sendConfirmReminder_`, run by the hourly `runChecks`). At 14 days the row is set to Rejected and moved to the Rejected tab, with no email. New hidden Pending column `Reminders Sent (private)`
+- `.txt` copies of every `.md` (excluded from git)
 - Form fixes: no stuck form after Google sign-in, short "Remove my business," honest slow-submit message, one-letter names show, feedback pop-up
-- Email fixes: removal link fixed, one orange button, Removed tab, sheet sorted oldest first (after first v39 deploy: run `tidySheet` once)
+- Email fixes: removal link fixed, one orange button, Removed tab, sheet sorted oldest first (run `tidySheet` once from the script editor; unknown if done, ask user)
 - Sign-ups pause after 10 new businesses (menu to check/reopen) — from v38
 - "Nextdoor says nope!" pop-up on form for in-app browsers that can be detected (Android, Facebook, Instagram). `?inapp=1` forces it.
 - "Keep the Directory handy!" pop-up (shortened Dec 11; confirmed it shows inside Nextdoor):
