@@ -130,9 +130,29 @@ button.opt{width:100%;text-align:left;color:var(--ink);-webkit-appearance:none;a
 .site-footer a{display:flex;align-items:center;justify-content:center;text-decoration:none;width:106px;height:106px;background:#fff6dc;border-radius:50%;border:3px solid var(--ink);box-shadow:3px 3px 0 var(--ink);overflow:hidden}
 .site-footer a:hover{opacity:.85}
 .site-footer img{width:100px;height:100px;display:block;margin:3px}
+/* In-app browser (Nextdoor etc.) warning: Google sign-in fails there */
+#inApp{position:fixed;inset:0;z-index:99999;background:rgba(26,16,51,.8);display:none;align-items:center;justify-content:center;padding:20px;overflow:auto}
+#inApp.show{display:flex}
+#inApp .bx{font-family:var(--fb);background:#fff6dc;border:3px solid #1a1033;border-radius:16px;box-shadow:5px 5px 0 #1a1033;padding:16px 16px 12px;max-width:300px;width:100%;text-align:center}
+#inApp .hd{display:inline-block;background:#ffd23f;border:3px solid #1a1033;border-radius:10px;padding:3px 12px;font-family:var(--fh);font-weight:400;font-size:22px;letter-spacing:1.2px;color:#1a1033;margin:0 0 10px;transform:rotate(-2deg)}
+#inApp p{font-family:var(--fb);margin:0 0 8px;font-size:14px;line-height:1.4;color:#1a1033;text-align:left;font-weight:400}
+#inApp ol{font-family:var(--fb);margin:0 0 8px;padding-left:20px;text-align:left;font-size:14px;line-height:1.4;color:#1a1033;font-weight:400}
+#inApp b{color:#5b2a86}
+#inApp .go{display:block;width:100%;margin:8px 0 0;padding:8px;border:3px solid #1a1033;border-radius:10px;background:#ff7a1a;color:#fff;font-family:var(--fh);font-weight:400;font-size:19px;letter-spacing:1px;cursor:pointer;box-shadow:3px 3px 0 #1a1033;text-decoration:none}
+#inApp .go.alt{background:#5b2a86}
+#inApp .ok{display:none;margin:8px 0 0;font-family:var(--fb);font-size:13px;color:#1a1033}
+#inApp .skip{display:inline-block;margin:10px 0 0;font-size:12px;color:#6a5a85;background:none;border:0;text-decoration:underline;cursor:pointer;font-family:var(--fb)}
 </style>
 </head>
 <body>
+<div id="inApp" role="alertdialog" aria-modal="true" aria-labelledby="iaT"><div class="bx">
+  <div class="hd" id="iaT">Nextdoor says nope!</div>
+  <p>Nextdoor's app doesn't like our Google sign-in link. Open it in your browser instead:</p>
+  <ol id="iaSteps"></ol>
+  <button type="button" class="go" id="iaCopy">Copy link</button>
+  <div class="ok" id="iaOk">&#10003; Copied! Now paste it in your browser.</div>
+  <button type="button" class="skip" id="iaSkip">Continue here anyway</button>
+</div></div>
 <div class="wrap">
   <div class="hero"><img src="form-hero.jpg" alt="Business Owners of Charlotte County"><div class="sticker">Directory intake form</div></div>
 
@@ -255,6 +275,32 @@ button.opt{width:100%;text-align:left;color:var(--ink);-webkit-appearance:none;a
 <iframe name="subframe" id="subframe" title="send" style="display:none"></iframe>
 <div id="busy" role="status" aria-live="polite"><div class="bx"><div class="spin" aria-hidden="true"></div><div class="bt" id="busyT"></div><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div></div></div>
 <div id="errPop" role="alertdialog" aria-modal="true" aria-labelledby="epT"><div class="bx"><div class="hd" id="epT">Hold up, neighbor!</div><div id="epM"></div><button type="button" class="go" id="epGo">Got it</button></div></div>
+<script>
+/* Show "open in browser" screen inside app browsers (Nextdoor, Facebook...), where Google sign-in fails.
+   Test: add ?inapp=1 to force it on, ?inapp=0 to force it off. */
+(function(){
+  var ua=navigator.userAgent||'',q=location.search;
+  var ios=/iPhone|iPad|iPod/i.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  var android=/Android/i.test(ua);
+  var homeApp=window.navigator.standalone===true||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches);
+  var inApp=/Nextdoor|FBAN|FBAV|FB_IAB|Instagram|Snapchat|LinkedInApp|Line\//i.test(ua)||
+    (!homeApp&&ios&&!/Safari\//.test(ua))||(android&&/; wv\)/.test(ua));
+  if(/[?&]inapp=1/.test(q))inApp=true;
+  if(/[?&]inapp=0/.test(q))inApp=false;
+  if(!inApp)return;
+  var link=location.href.replace(/([?&])inapp=1&?/,'$1').replace(/[?&]$/,'');
+  function $(i){return document.getElementById(i)}
+  var steps=['Tap <b>Copy link</b>.','Open your browser, paste, and go!'];
+  $('iaSteps').innerHTML=steps.map(function(t){return '<li>'+t+'</li>'}).join('');
+  $('iaCopy').addEventListener('click',function(){
+    function done(){$('iaOk').style.display='block'}
+    function old(){var t=document.createElement('textarea');t.value=link;t.setAttribute('readonly','');t.style.position='fixed';t.style.opacity='0';document.body.appendChild(t);t.select();t.setSelectionRange(0,link.length);try{document.execCommand('copy')}catch(e){}document.body.removeChild(t);done()}
+    if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(link).then(done,old);else old();
+  });
+  $('iaSkip').addEventListener('click',function(){$('inApp').classList.remove('show')});
+  $('inApp').classList.add('show');
+})();
+</script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script>
 var GOOGLE_CLIENT_ID='429873674496-c3ld7ru88i8b0acssaeh26adtvfok12e.apps.googleusercontent.com';
@@ -785,5 +831,6 @@ try{var sv=localStorage.getItem('ccdir-token'),si=sv?jwtInfo(sv):null;if(si&&si.
     <img src="logos/footer-logo.webp?v=1" alt="DIYSEO">
   </a>
 </footer>
+<script src="save-tip.js?v=13" defer></script>
 </body>
 </html>

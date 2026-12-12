@@ -2,7 +2,7 @@
   "name": "Charlotte County Business Directory",
   "short_name": "CC Directory",
   "start_url": "./",
-  "display": "browser",
+  "display": "minimal-ui",
   "background_color": "#fff6dc",
   "theme_color": "#5b2a86",
   "icons": [
