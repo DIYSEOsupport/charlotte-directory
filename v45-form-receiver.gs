@@ -1,6 +1,6 @@
-// v43-form-receiver.gs
+// v45-form-receiver.gs
 /**
- * Directory form receiver (version 43: brings back the Nov 13 email footer: DIYSEO logo + brand email + diyseosupport.gumroad.com, on every email + confirm page)
+ * Directory form receiver (version 45: Pending tab shows the Replaces column, so updates show the old name)
  * Paste the WHOLE file into Apps Script. Then Deploy > Manage deployments > pencil > New version.
  * NEVER click "New deployment".
  * BUILD: bump this line every time you paste a new copy in. Check it anytime with
@@ -25,7 +25,7 @@
 // Settings
 // ---------------------------------------------------------------
 var CLIENT_ID = '429873674496-c3ld7ru88i8b0acssaeh26adtvfok12e.apps.googleusercontent.com';
-var BUILD = '2026-12-12 — v43 brand footer back';
+var BUILD = '2026-12-12 — v45 show Replaces column';
 var SHEET_ID = '1mSNjflXI-u1B4zHkbUT2SKx7lklbE08nFwmoFFzYQvE';
 var SHEET_GID = 112379302;
 var LOGO_FOLDER_NAME = 'Directory Logos';
@@ -55,7 +55,7 @@ var APPROVED_HEADER = 'Approved By (private)';
 var LIVE_HEADER = 'Live Since';
 var LICENSED_HEADER = 'Licensed & Insured';
 // Pending tab shows only these columns (others are hidden there, data is kept). Change the words if you want more or less.
-var PENDING_SHOW = /^business name|^contact$|^name$|^title$|how to contact|google account email|^timestamp$|status \(private\)|check notes|approved by/i;
+var PENDING_SHOW = /^business name|^contact$|^name$|^title$|how to contact|google account email|^timestamp$|status \(private\)|check notes|approved by|^replaces/i;
 var STATUS_LIST = ['Unconfirmed', 'Pending', 'Approved', 'Flagged', 'Rejected', 'PendingRemoval'];
 var WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbw3yK823DH4sQqc1nFkvPKMbAhq2-oa0jrXDS_af_bXADEdrayXn5_XUrvfQE5gSx7wJg/exec';
 var MAX_CHECKS_PER_RUN = 12;
@@ -450,8 +450,11 @@ function doPost(e) {
     var isUpdate = ckind !== 'new';
     var countIt = !isUpdate && !isAdmin && !isDiyseo_(newName);
     if (countIt && signupsFull_()) return reply_({ ok: false, error: 'SIGNUPS_FULL' });
-    var token = isUpdate ? '' : Utilities.getUuid().replace(/-/g, '');
-    var status = isUpdate ? 'Pending' : 'Unconfirmed';
+    // v44: an update that changes the listing email has to be confirmed from the new address (admin edits skip this)
+    var oldListEmail = lastOld ? String(rowObj_(lastOld.tab === 'p' ? getHeaders_(pend) : headers, lastOld).email || '').trim().toLowerCase() : '';
+    var newEmail = isUpdate && !isAdmin && listEmail && listEmail !== oldListEmail;
+    var token = (isUpdate && !newEmail) ? '' : Utilities.getUuid().replace(/-/g, '');
+    var status = token ? 'Unconfirmed' : 'Pending';
     var replaces = isUpdate ? (oldName || newName) : '';
 
     var extra = {};
@@ -472,7 +475,7 @@ function doPost(e) {
       try { sendConfirm_(sendTo, newName, token, ckind, data); }
       catch (ce) { queueMail_({ kind: 'confirm', to: sendTo, name: newName, token: token, ckind: ckind, data: data }); }
     }
-    if (isUpdate) checkSoon_();
+    if (!token) checkSoon_();
     return reply_({ ok: true, status: status, emailTo: sendTo });
   } catch (err) {
     return reply_({ ok: false, error: String(err) });
@@ -703,7 +706,7 @@ function sendConfirm_(to, businessName, token, kind, data) {
   // Our own page, not the web app: Apps Script pages break for people signed into several Google accounts
   var link = DIRECTORY_URL + '?confirm=' + encodeURIComponent(token);
   var upd = kind === 'updateLive' || kind === 'updateWaiting';
-  if (upd) return sendUpdatePending_(to, businessName, kind === 'updateLive', data);
+  if (upd && !token) return sendUpdatePending_(to, businessName, kind === 'updateLive', data);
   var intro = kind === 'updateLive'
       ? 'Thanks for updating your listing. Your changes are <b>not</b> live yet. Your current listing stays up until the changes are approved.'
       : kind === 'updateWaiting'
@@ -1054,6 +1057,8 @@ function pendingSheet_() {
       if (!PENDING_SHOW.test(h)) { try { pend.hideColumns(idx + 1); } catch (he) { } }
     });
   }
+  // v45: older tabs hid Replaces before it was in PENDING_SHOW; unhide it every time
+  if (target.indexOf(REPLACES_HEADER) >= 0) { try { pend.showColumns(target.indexOf(REPLACES_HEADER) + 1); } catch (re) { } }
   applyPendingStatusColors_(pend, target.indexOf(STATUS_HEADER) + 1, target.length, nameCol_(target) + 1, target.indexOf(REPLACES_HEADER) + 1);
   return pend;
 }

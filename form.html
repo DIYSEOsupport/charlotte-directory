@@ -454,16 +454,24 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape')$('errPop').
   var code=(location.search.match(/[?&]confirmRemove=([^&#]+)/)||[])[1];if(!code)return;
   try{history.replaceState(null,'',location.pathname)}catch(e){}
   busy('Confirming removal');linkBusy=true;
-  var cb='cfmr'+Date.now(),sc=document.createElement('script'),t=setTimeout(function(){fin(null)},20000);
+  var tries=0,cb,sc,t;
+  /* server busy (another job holds the lock): try twice more before saying Oops */
+  function go(){
+    cb='cfmr'+Date.now();sc=document.createElement('script');t=setTimeout(function(){fin(null)},30000);
+    window[cb]=fin;
+    sc.src=ENDPOINT+'?confirmRemove='+encodeURIComponent(decodeURIComponent(code))+'&callback='+cb;sc.onerror=function(){fin(null)};
+    document.body.appendChild(sc);
+  }
   function fin(r){
-    clearTimeout(t);delete window[cb];sc.remove();busy(false);mineWait=false;linkDone();setSignedIn('');
-    if(r&&r.res==='done')errPop('Listing removed',[(r.name||'Your business')+' has been removed from the directory.'],true);
+    clearTimeout(t);window[cb]=function(){};sc.remove();
+    if((!r||r.res==='error')&&++tries<3){setTimeout(go,4000);return}
+    busy(false);mineWait=false;linkDone();setSignedIn('');
+    /* a retry that finds the code used means the earlier slow try did remove it */
+    if(r&&(r.res==='done'||(r.res==='used'&&tries>0)))errPop('Listing removed',[(r.name||'Your business')+' has been removed from the directory.'],true);
     else if(r&&r.res==='used')errPop('Link expired',['This removal link was already used or has expired. If you still want to remove your listing, sign in and request removal again.'],true);
     else errPop('Oops',['Could not confirm removal right now. Please tap the link in your email again in a minute, or email us.']);
   }
-  window[cb]=fin;
-  sc.src=ENDPOINT+'?confirmRemove='+encodeURIComponent(decodeURIComponent(code))+'&callback='+cb;sc.onerror=function(){fin(null)};
-  document.body.appendChild(sc);
+  go();
 })();
 function popForBad(panel){
   var login=$('loginfld').classList.contains('bad'),mode2=$('modefld').classList.contains('bad');

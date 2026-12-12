@@ -733,8 +733,10 @@ function checkAdminPending(){
   });
 }
 var syncWarned=false,syncRetried=false;
+/* opened from a confirm link: confirm goes first, favorites wait so they don't fight it for the server */
+var confirming=/[?&]confirm=/.test(location.search);
 function syncSaves(){
-  if(!acct.token||syncing||acct.exp<Date.now()+30000)return;
+  if(!acct.token||syncing||confirming||acct.exp<Date.now()+30000)return;
   syncing=true;
   var send={};
   if(hasUser!==acct.email){
@@ -2110,14 +2112,17 @@ function busy(msg){var b=$('busy');if(msg){$('busyT').textContent=msg;b.classLis
   var code=(location.search.match(/[?&]confirm=([^&#]+)/)||[])[1];if(!code)return;
   try{history.replaceState(null,'',location.pathname)}catch(e){}
   busy('Confirming your email');
-  jsonpCall('confirm='+encodeURIComponent(decodeURIComponent(code)),function(r){
-    busy(false);
+  var tries=0;
+  (function go(){jsonpCall('confirm='+encodeURIComponent(decodeURIComponent(code)),function(r){
+    /* server busy: try twice more before saying Oops */
+    if((!r||r.res==='error')&&++tries<3){setTimeout(go,4000);return}
+    busy(false);confirming=false;syncSaves();
     /* start the listing check now (boss alert in seconds); nobody waits on it */
     if(r&&r.res==='done')jsonpCall('runcheck='+encodeURIComponent(decodeURIComponent(code)),function(){},120000);
     if(r&&r.res==='done')errPop("You're pending!",['Email confirmed. We will email you when '+(r.name||'your business')+' is live, usually within a few hours.'],true);
     else if(r&&r.res==='used')errPop('All set',['This link was already used. We will email you when your listing is live.'],true);
     else errPop('Oops',['Could not confirm right now. Please tap the link in your email again in a minute, or email us.']);
-  },25000);
+  },25000)})();
 })();
 (function(){
   if(!/form\.html/i.test(document.referrer))return;
