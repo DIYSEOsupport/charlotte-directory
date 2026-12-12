@@ -1,20 +1,55 @@
-# HANDOVER — Charlotte County Directory (updated Nov 13, 2026)
+# HANDOVER — Charlotte County Directory (updated Dec 12, 2026)
 
 Read this first. Then do "NEXT STEPS" in order.
 
 ---
 
-## TO DO — come back to (added Dec 11)
+## TO DO — open items
 1. **Deletion:** user asked to come back to "deletion." Ask user what this means before doing anything.
-2. ~~Shorten the pop-up~~ DONE Dec 11. Pop-up (`save-tip.js`) is now: phones = 1 Open in browser (button), 2 Bookmark it, 3 Save as an app (phone picture + "Tap Share/⋮ then Add to Home Screen"; Android gets a real "Save app" button via beforeinstallprompt). Computers = browser picture + "Bookmark it!". Classes are prefixed `st-` so the directory's CSS can't clash.
-   - `manifest.webmanifest` display changed "browser" → "minimal-ui" so Android can install it (iPhone not affected).
-   - Step 1 (open in browser) shows only where needed: iPhone Safari / app Safari viewer = "Open in Safari" button + "Or copy link for another browser" (iPhone websites can't open the default browser). Already in Chrome/Firefox/Edge on iPhone or a normal Android browser = no step 1. Android inside an app = "Open in browser" (opens default browser).
-   - FYI: in Nextdoor's viewer, the compass icon (bottom right) opens the default browser. User chose not to use it in instructions.
-3. ~~Pop-up does not show inside Nextdoor~~ DONE: it works there (tested with `?savetip=1`). It only shows on first visit + one reminder a day later, and the user's phone had already used its first showing.
+2. **Get 5–10 testers signed up.** Outreach texts are in section 0c. Track who replies.
 
-Open in browser button (iPhone): iPhone asks "Open in Safari?" first. Websites can't skip that or pick the default browser; Apple only allows Safari. User chose to keep the button as "Open in browser."
+Done (Dec 11): shortened the "Keep the Directory handy!" pop-up; confirmed it shows inside Nextdoor. Details in 0a.
 
-Found Dec 11: in a Nextdoor post, the blue TEXT link opens in a viewer where Google sign-in WORKS. The link PREVIEW BOX gives a blank screen after "Sign in with Google." User removed the preview boxes from her posts. Nextdoor only lets you remove the box AFTER posting: post, then Edit, then tap the X on the preview box.
+## 0c. UPDATE Dec 12 (newest — read first)
+
+### Where things stand
+- Sign-ups: only 1 tester so far (she used a texted link). Main blocker was Nextdoor's link PREVIEW BOX (Google sign-in goes blank there). The blue text link works. User removed preview boxes from her posts.
+- Rule for every Nextdoor post/comment with a link: post first, then Edit and tap X on the preview box.
+- Group: **Business Owners of Charlotte County** — https://nextdoor.com/g/zw0fbnorq — 200+ members, started a few months ago. Group header image = `hero.jpg`.
+- Lots of Nextdoor posts from owners angry about Nextdoor ad fees. Good place to comment and point to the group.
+
+### Writing rules the user set (follow for all posts/comments/DMs)
+- Plain, neighborly, short. Not AI-sounding, salesy, spammy or snarky. No emojis unless she asks.
+- Use her exact wording when she gives text; only fix typos. Give copy text in a plain copy box.
+- Ask clarifying questions; don't assume; don't create anything until told. Number to-do lists.
+
+### Final texts (approved)
+**Group post** (attach the 3 sample pictures or the infographic):
+> Quick favor, neighbors?
+> The free directory app for our group is live. It's 💯 % free for businesses to join and 💯% free for customers to use. I've fixed some bugs, but I expect more, so I need 5 to 10 more of you to test it by adding your business. It only takes a few minutes. Then we can get all 200 of us listed!
+> https://diyseosupport.github.io/charlotte-directory/form.html
+> If you test it, please send me a message so I know. If anything doesn't work, use the feedback form at the bottom of the directory or message me. Thank you!
+
+**Comment on Matt Dink's post** (he wants to start his own page over ND fees) — POSTED, with `hero.jpg`:
+> Hi Matt, you might like our group, Business Owners of Charlotte County. We started it just a few months ago and already have over 200 local small business owners.
+> https://nextdoor.com/g/zw0fbnorq
+> Our free local business directory app is live, but we still need a few business owners to test it. All the info is in the group.
+
+**Comments for other fee-complaint posts** (rotate so ND doesn't flag copy-paste):
+> 1: You're not the only one. You might like our group, Business Owners of Charlotte County. Over 200 local business owners joined in just a few months, and we have a free directory app that's looking for a few testers. https://nextdoor.com/g/zw0fbnorq
+> 2: A lot of us feel the same way about the fees. Come check out Business Owners of Charlotte County. It's free, and all the info about our new local directory is in the group. https://nextdoor.com/g/zw0fbnorq
+
+**DM to businesses found on Nextdoor** (user's final version):
+> Hi neighbor!
+> I'm also a small business owner and I saw your post about your business.
+> I've been working on a free directory app for local businesses around here, and I'm looking for a few more people to test it out. Would you be up for it? You'd just fill out the form, give me feedback on any errors or issues, and share any other comments. And you'd be one of the first businesses on it.
+> https://diyseosupport.github.io/charlotte-directory/form.html
+> If you fill it out, just reply here so I know. Thanks and hope to have you on the directory!
+
+### Pictures made this session
+- In repo: `infographic/how-customers-see-share-save.png` (see 0b).
+- NOT in repo (sent to user in chat only): sample-listing pictures for two dummy listings (Sam Rivera Photography, Crystal Clear Pool Service): "Sample Listing", "Save & Share", "Save to Phone Contacts" (802x1640 each), plus combined versions (wide, 4:3, square). Style: brand frame (cream border, ink outline, hard shadow), purple→yellow gradient, yellow Bangers title sticker. Nextdoor's photo preview is SQUARE: make post images square or they get cropped.
+- How the contact screenshots were joined: stack the two screenshots, cut the overlap so nothing repeats, remove iPhone checkmark/side tabs, highlight "Create New Contact" with yellow box + orange arrow.
 
 ## 0b. UPDATE Dec 12
 - New infographic: `infographic/how-customers-see-share-save.png` (1800x1800 square for Nextdoor). Title "How customers see, share and save your biz", 3 steps (Find your biz / Share it / Save it to phone contacts) using a dummy listing, CC Directory logo top left, the "Scan to add your business" QR panel at the bottom (both QRs scan: form + directory), DIYSEO logo bottom right.
@@ -26,10 +61,10 @@ Found Dec 11: in a Nextdoor post, the blue TEXT link opens in a viewer where Goo
   - Phones: section 1 "Open in your browser" (Open in browser button: iPhone `x-safari-https://`, Android `intent://`; copy-link backup). Section 2 "Make it an app!" (iPhone Share icon / Android ⋮ → Add to Home Screen).
   - Computers: "Bookmark this page."
   - Shows first visit + one reminder ≥1 day later, then never. Skipped in Home Screen app. `?savetip=1` / `?savetip=pc` force it.
-  - NOT yet tested on real phone: does the Open in browser button leave Nextdoor?
+  - Tested Dec 11: on iPhone the Open in browser button asks "Open in Safari?" then opens Safari.
 - Nextdoor post text (user to post): "📌 Tip: Nextdoor's app blocks our sign-in. Copy this link and open it in your browser. Then save the Directory to your Home Screen!"
 
-## 0. UPDATE Nov 13 (newest — read first)
+## 0. UPDATE Nov 13
 - **Save as App picture** (`assets/save-as-app.png`, rebuilt):
   - Top right = **CC Directory app icon** (not DIYSEO).
   - QR smaller (box 184px) + "SCAN TO OPEN IT!".
