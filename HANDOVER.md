@@ -4,6 +4,19 @@ Read this first. Then do "NEXT STEPS" in order.
 
 ---
 
+## TO DO — come back to (added Dec 11)
+- **Deletion:** user asked to come back to "deletion." Ask user what this means before doing anything.
+
+## 0a. UPDATE Dec 11
+- Found why nobody signs up: inside the Nextdoor app, Google sign-in shows a blank screen. On iPhone, Nextdoor opens links in Apple's Safari viewer, which looks exactly like Safari, so it can't be detected.
+- `form.html`: "Nextdoor says nope!" pop-up for in-app browsers that CAN be detected (Android, Facebook, Instagram). `?inapp=1` forces it on.
+- `save-tip.js` (on form + directory): "Keep the Directory handy!" pop-up.
+  - Phones: section 1 "Open in your browser" (Open in browser button: iPhone `x-safari-https://`, Android `intent://`; copy-link backup). Section 2 "Make it an app!" (iPhone Share icon / Android ⋮ → Add to Home Screen).
+  - Computers: "Bookmark this page."
+  - Shows first visit + one reminder ≥1 day later, then never. Skipped in Home Screen app. `?savetip=1` / `?savetip=pc` force it.
+  - NOT yet tested on real phone: does the Open in browser button leave Nextdoor?
+- Nextdoor post text (user to post): "📌 Tip: Nextdoor's app blocks our sign-in. Copy this link and open it in your browser. Then save the Directory to your Home Screen!"
+
 ## 0. UPDATE Nov 13 (newest — read first)
 - **Save as App picture** (`assets/save-as-app.png`, rebuilt):
   - Top right = **CC Directory app icon** (not DIYSEO).
