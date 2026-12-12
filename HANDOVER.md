@@ -16,6 +16,9 @@ Open in browser button (iPhone): iPhone asks "Open in Safari?" first. Websites c
 
 Found Dec 11: in a Nextdoor post, the blue TEXT link opens in a viewer where Google sign-in WORKS. The link PREVIEW BOX gives a blank screen after "Sign in with Google." User removed the preview boxes from her posts. Nextdoor only lets you remove the box AFTER posting: post, then Edit, then tap the X on the preview box.
 
+## 0b. UPDATE Dec 12
+- New infographic: `infographic/how-customers-see-share-save.png` (1800x1800 square for Nextdoor). Title "How customers see, share and save your biz", 3 steps (Find your biz / Share it / Save it to phone contacts) using a dummy listing, CC Directory logo top left, the "Scan to add your business" QR panel at the bottom (both QRs scan: form + directory), DIYSEO logo bottom right.
+
 ## 0a. UPDATE Dec 11
 - Found why nobody signs up: inside the Nextdoor app, Google sign-in shows a blank screen. On iPhone, Nextdoor opens links in Apple's Safari viewer, which looks exactly like Safari, so it can't be detected.
 - `form.html`: "Nextdoor says nope!" pop-up for in-app browsers that CAN be detected (Android, Facebook, Instagram). `?inapp=1` forces it on.
