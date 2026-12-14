@@ -1,7 +1,7 @@
-// v44-form-receiver.gs
+// v50-form-receiver.gs
 /**
- * Directory form receiver (version 44: an update that changes the listing email must be confirmed from the new address before review)
- * Paste the WHOLE file into Apps Script. Then Deploy > Manage deployments > pencil > New version.
+ * Directory form receiver (version 50: Licensed & Insured shows only Yes or blank in every email, never No; version 49: read-only ?status=1 (timers, waiting mail, mail quota, cleanup flag; counts only) to find why mail is slow; version 48: one-time job moves the test rows "Link test 2" and "webname" to the Removed tab (backup first), run by the hourly check; version 47: a visitor error they cannot get past (?errreport=1) emails the owner, max 5 a day; version 46: owner is emailed when an email can't be queued, a queued email fails 5 times (it keeps retrying), or the daily backup fails)
+ * Claude deploys this with clasp (see AGENTS.md); never paste by hand.
  * NEVER click "New deployment".
  * BUILD: bump this line every time you paste a new copy in. Check it anytime with
  * Directory menu > "What build is live?" (no need to open the code to check).
@@ -25,7 +25,7 @@
 // Settings
 // ---------------------------------------------------------------
 var CLIENT_ID = '429873674496-c3ld7ru88i8b0acssaeh26adtvfok12e.apps.googleusercontent.com';
-var BUILD = '2026-12-12 — v44 confirm new email on update';
+var BUILD = '2026-12-13 — v50 licensed shows Yes or blank';
 var SHEET_ID = '1mSNjflXI-u1B4zHkbUT2SKx7lklbE08nFwmoFFzYQvE';
 var SHEET_GID = 112379302;
 var LOGO_FOLDER_NAME = 'Directory Logos';
@@ -55,7 +55,7 @@ var APPROVED_HEADER = 'Approved By (private)';
 var LIVE_HEADER = 'Live Since';
 var LICENSED_HEADER = 'Licensed & Insured';
 // Pending tab shows only these columns (others are hidden there, data is kept). Change the words if you want more or less.
-var PENDING_SHOW = /^business name|^contact$|^name$|^title$|how to contact|google account email|^timestamp$|status \(private\)|check notes|approved by/i;
+var PENDING_SHOW = /^business name|^contact$|^name$|^title$|how to contact|google account email|^timestamp$|status \(private\)|check notes|approved by|^replaces/i;
 var STATUS_LIST = ['Unconfirmed', 'Pending', 'Approved', 'Flagged', 'Rejected', 'PendingRemoval'];
 var WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbw3yK823DH4sQqc1nFkvPKMbAhq2-oa0jrXDS_af_bXADEdrayXn5_XUrvfQE5gSx7wJg/exec';
 var MAX_CHECKS_PER_RUN = 12;
@@ -119,11 +119,16 @@ function runChecksSoon() {
 // Submitting the form should feel instant. Mail (owner email + boss ping) is queued here and
 // sent a second later by a one-off trigger, so doPost does not make the browser wait on GmailApp.
 function queueMail_(job) {
+  var id = 'MAILQ_' + Utilities.getUuid();
   try {
-    var id = 'MAILQ_' + Utilities.getUuid();
     PropertiesService.getScriptProperties().setProperty(id, JSON.stringify(job));
     ScriptApp.newTrigger('sendQueuedMail_').timeBased().after(1000).create();
-  } catch (e) { Logger.log('queueMail_ failed: ' + e); }
+  } catch (e) {
+    Logger.log('queueMail_ failed: ' + e);
+    // drop the saved job so it can't also go out later: the alert below must stay true
+    try { PropertiesService.getScriptProperties().deleteProperty(id); } catch (_) { }
+    sendBossMail_('Email NOT sent: ' + job.kind + ' for ' + (job.name || 'unknown'), 'The ' + job.kind + ' email to ' + (job.to || job.by || 'unknown') + ' could not be queued, so it was not sent.\n\nError: ' + e + '\n\nSend it by hand, or ask Claude.');
+  }
 }
 function sendQueuedMail_() {
   try { ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'sendQueuedMail_') ScriptApp.deleteTrigger(t); }); } catch (e) { }
@@ -132,8 +137,9 @@ function sendQueuedMail_() {
   var stuck = false;
   Object.keys(all).forEach(function (k) {
     if (k.indexOf('MAILQ_') !== 0) return;
+    var job = null;
     try {
-      var job = JSON.parse(all[k]);
+      job = JSON.parse(all[k]);
       if (job.kind === 'confirm') sendConfirm_(job.to, job.name, job.token, job.ckind, job.data);
       else if (job.kind === 'boss') notifyBoss_(job.name, job.d, job.label);
       else if (job.kind === 'removeConfirm') sendRemoveConfirm_(job.to, job.name, job.token, job.wasLive);
@@ -141,7 +147,20 @@ function sendQueuedMail_() {
         if (!job.ownerSent) { sendRemoved_(job.by, job.name, job.wasLive !== false); job.ownerSent = true; props.setProperty(k, JSON.stringify(job)); }
       }
       props.deleteProperty(k);
-    } catch (e2) { stuck = true; Logger.log('sendQueuedMail_ job failed, leaving queued to retry: ' + e2); }
+    } catch (e2) {
+      Logger.log('sendQueuedMail_ job failed: ' + e2);
+      // unreadable job can never send: tell the owner and drop it
+      if (!job) {
+        sendBossMail_('Email lost: unreadable queued email', 'A queued email could not be read and was removed.\n\nError: ' + e2 + '\n\nAsk Claude.');
+        try { props.deleteProperty(k); } catch (_) { }
+        return;
+      }
+      // owner chose: keep retrying every 5 minutes; tell the owner once, on the 5th failed try
+      job.tries = (job.tries || 0) + 1;
+      if (job.tries === 5) sendBossMail_('Email stuck, still retrying: ' + job.kind + ' for ' + (job.name || 'unknown'), 'The ' + job.kind + ' email to ' + (job.to || job.by || 'unknown') + ' has failed 5 times. It keeps retrying every 5 minutes.\n\nLast error: ' + e2 + '\n\nSend it by hand if it is urgent, or ask Claude.');
+      stuck = true;
+      try { props.setProperty(k, JSON.stringify(job)); } catch (_) { }
+    }
   });
   if (stuck) { try { ScriptApp.newTrigger('sendQueuedMail_').timeBased().after(5 * 60 * 1000).create(); } catch (e3) { } }
 }
@@ -208,21 +227,30 @@ function backupFolder_() {
 function backupNow() {
   var stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd_HH-mm');
   var file = DriveApp.getFileById(SHEET_ID).makeCopy('Directory backup ' + stamp, backupFolder_());
-  pruneBackups_();
   return file.getUrl();
 }
 
 function backupNowMenu_() {
   try {
     var url = backupNow();
+    pruneBackups_();
     SpreadsheetApp.getUi().alert('Backup created', 'Saved a full copy of the spreadsheet:\n' + url, SpreadsheetApp.getUi().ButtonSet.OK);
   } catch (e) {
     SpreadsheetApp.getUi().alert('Backup failed', String(e), SpreadsheetApp.getUi().ButtonSet.OK);
   }
 }
 
+// Copy and clean-up are checked apart, so the alert says exactly which one failed.
 function dailyBackup_() {
-  try { backupNow(); } catch (e) { Logger.log('dailyBackup_ failed: ' + e); }
+  try { backupNow(); } catch (e) {
+    Logger.log('dailyBackup_ failed: ' + e);
+    sendBossMail_('Daily backup FAILED', 'Today\'s copy of the directory spreadsheet was not saved.\n\nError: ' + e + '\n\nRun Directory > Backup now in the Sheet, or ask Claude.');
+    return;
+  }
+  try { pruneBackups_(); } catch (e2) {
+    Logger.log('pruneBackups_ failed: ' + e2);
+    sendBossMail_('Backup saved, old copies not cleaned up', 'Today\'s backup was saved, but copies older than ' + BACKUP_KEEP_DAYS + ' days could not be moved to the trash.\n\nError: ' + e2 + '\n\nNothing is lost. Ask Claude if this keeps happening.');
+  }
 }
 
 function pruneBackups_() {
@@ -253,9 +281,42 @@ function authorizeOnce() {
 // ---------------------------------------------------------------
 // Web app
 // ---------------------------------------------------------------
+// A visitor hit an error they can't get past (pages call ?errreport=1). Emails the owner, max 5 a day
+// (anyone can call this, so the cap stops floods); the next day's first email says how many were skipped.
+function errReport_(p) {
+  try {
+    var props = PropertiesService.getScriptProperties();
+    var day = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+    var log = JSON.parse(props.getProperty('ERRREPORT_LOG') || '{}');
+    if (log.day !== day) log = { day: day, n: 0, skipped: Math.max(0, (log.n || 0) - 5) };
+    log.n++;
+    props.setProperty('ERRREPORT_LOG', JSON.stringify(log));
+    if (log.n > 5) return;
+    var f = function (k) { return String(p[k] || '').replace(/[\r\n]+/g, ' ').slice(0, 300); };
+    sendMail_(ADMIN_EMAILS[0], 'Directory visitor error: ' + f('step'),
+        'A visitor hit an error and could not continue.\n\nStep: ' + f('step') + '\nDetail: ' + f('detail') +
+        '\nPage: ' + f('page') + '\nBrowser: ' + f('ua') + '\nTime: ' + new Date() +
+        '\n\nThis is report ' + log.n + ' of 5 emailed today.' +
+        (log.skipped ? '\nYesterday ' + log.skipped + ' more were counted but not emailed.' : ''));
+  } catch (e) { Logger.log('errReport_ failed: ' + e); }
+}
+// Read-only health snapshot (v49): which timers exist, how much mail is waiting, quota left. Counts and flags only. Remove when the mail problem is solved.
+function statusReply_() {
+  var out = { build: BUILD, time: String(new Date()) };
+  try { out.timers = ScriptApp.getProjectTriggers().map(function (t) { return t.getHandlerFunction(); }); } catch (e1) { out.timers = 'error: ' + e1; }
+  try {
+    var props = PropertiesService.getScriptProperties();
+    out.mailWaiting = props.getKeys().filter(function (k) { return k.indexOf('MAILQ_') === 0; }).length;
+    out.testRowCleanup = props.getProperty('TESTROWS_REMOVED') || 'not run yet';
+  } catch (e2) { out.mailWaiting = 'error: ' + e2; }
+  try { out.mailQuotaLeft = MailApp.getRemainingDailyQuota(); } catch (e3) { out.mailQuotaLeft = 'error: ' + e3; }
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
 function doGet(e) {
   var p = (e && e.parameter) || {};
   if (p.ping) return ContentService.createTextOutput('Directory form receiver is running. Build: ' + BUILD);
+  if (p.errreport) { errReport_(p); return ContentService.createTextOutput('ok'); }
+  if (p.status) return statusReply_();
   var useCallback = p.callback && /^[A-Za-z_][\w.]*$/.test(p.callback);
   if (p.logo && useCallback) return logoReply_(p.logo, p.callback);
   if (p.saves && useCallback) return savesReply_(p, p.callback);
@@ -747,7 +808,7 @@ function sendUpdatePending_(to, businessName, wasLive, data) {
   if (data.area) changes.push('<b>Service area:</b> ' + htmlEsc_(data.area));
   if (data.facebook) changes.push('<b>Facebook:</b> ' + htmlEsc_(data.facebook));
   if (data.ndBiz) changes.push('<b>NextDoor:</b> ' + htmlEsc_(data.ndBiz));
-  changes.push('<b>Licensed & Insured:</b> ' + (data.licensed ? 'Yes' : 'No'));
+  changes.push('<b>Licensed & Insured:</b> ' + (data.licensed ? 'Yes' : ''));
   if (data.logoAction === 'new') changes.push('<b>Logo:</b> New logo uploaded');
   if (data.logoAction === 'delete') changes.push('<b>Logo:</b> Removed');
 
@@ -1057,6 +1118,8 @@ function pendingSheet_() {
       if (!PENDING_SHOW.test(h)) { try { pend.hideColumns(idx + 1); } catch (he) { } }
     });
   }
+  // v45: older tabs hid Replaces before it was in PENDING_SHOW; unhide it every time
+  if (target.indexOf(REPLACES_HEADER) >= 0) { try { pend.showColumns(target.indexOf(REPLACES_HEADER) + 1); } catch (re) { } }
   applyPendingStatusColors_(pend, target.indexOf(STATUS_HEADER) + 1, target.length, nameCol_(target) + 1, target.indexOf(REPLACES_HEADER) + 1);
   return pend;
 }
@@ -1340,10 +1403,43 @@ function checkListing_(d, ownerKeyVal, rowNo, allRows) {
   return { ok: !fail, notes: notes.join(' | ') };
 }
 
+// One-time (v48): move the test rows "Link test 2" and "webname" from the Directory tab to the Removed tab.
+// Runs inside runChecks (it already holds the lock), backs up first, then marks itself done. Delete this in v49.
+function removeTestRowsOnce_() {
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('TESTROWS_REMOVED')) return;
+  try { backupNow(); } catch (be) {
+    sendBossMail_('Test rows NOT removed', 'The backup failed, so the one-time test-row cleanup did not run.\n\nError: ' + be);
+    props.setProperty('TESTROWS_REMOVED', 'backup failed ' + new Date());
+    return;
+  }
+  var names = ['link test 2', 'webname'];
+  var sheet = findSheet_();
+  var headers = getHeaders_(sheet);
+  var n = nameCol_(headers), nc = colNamed_(headers, NOTES_HEADER), hc = ensureColumn_(sheet, HIDDEN_HEADER);
+  var lastRow = sheet.getLastRow(), found = [];
+  if (n >= 0 && lastRow >= 2) {
+    var vals = sheet.getRange(2, 1, lastRow - 1, sheet.getLastColumn()).getValues();
+    var stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm');
+    for (var i = 0; i < vals.length; i++) {
+      var nm = firstLine_(vals[i][n]);
+      if (names.indexOf(nm.trim().toLowerCase()) < 0) continue;
+      if (nc >= 0) sheet.getRange(i + 2, nc + 1).setValue(String(vals[i][nc] || '') + ' | Test row removed by owner request on ' + stamp);
+      sheet.getRange(i + 2, hc).setValue('Removed ' + stamp);
+      found.push(nm);
+    }
+  }
+  var moved = found.length ? moveRemovedRows_(sheet) : 0;
+  if (moved) { try { formatSheet_(sheet); } catch (fe) { Logger.log('formatSheet_ failed: ' + fe); } }
+  try { CacheService.getScriptCache().remove('directory_csv'); } catch (ce) { }
+  props.setProperty('TESTROWS_REMOVED', 'done ' + new Date());
+  sendBossMail_('Test rows moved to Removed', 'Moved ' + moved + ' test row(s) to the Removed tab: ' + (found.join(', ') || 'none found') + '.\n\nA backup copy was saved first (Directory > Backup now keeps them).');
+}
 function runChecks() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(30000)) return;
   try {
+    try { removeTestRowsOnce_(); } catch (trErr) { Logger.log('removeTestRowsOnce_ failed: ' + trErr); }
     var main = findSheet_();
     var sheet = pendingSheet_();
     migratePendingRows_(main, sheet);
@@ -1590,7 +1686,7 @@ function notifyBoss_(name, d, label, notes, old) {
       'Phone: ' + (d.phone || ''),
       'Email: ' + (d.email || ''),
       'Website: ' + (d.website || '(none)'),
-      'Licensed & Insured: ' + (d.licensed ? 'Yes' : 'No'),
+      'Licensed & Insured: ' + (d.licensed ? 'Yes' : ''),
       'Logo: ' + (d.logoId ? 'attached below, check it before approving' : '(none)'),
       '',
       'OPEN PENDING TAB: ' + pendingUrl,
@@ -1611,7 +1707,7 @@ function notifyBoss_(name, d, label, notes, old) {
       row('Phone', d.phone, d.phone ? 'tel:' + String(d.phone).replace(/[^\d+]/g, '') : '') +
       row('Email', d.email, d.email ? 'mailto:' + d.email : '') +
       row('Website', web || '(none)', web ? (/^https?:/i.test(web) ? web : 'https://' + web) : '') +
-      row('Licensed &amp; Insured', d.licensed ? 'Yes' : 'No') +
+      row('Licensed &amp; Insured', d.licensed ? 'Yes' : '') +
       '</table>';
     var logoHtml = logo
       ? '<p style="margin:0 0 6px;font-family:Arial,sans-serif;font-size:14px;color:#1a1033"><b>Logo</b> (check it before approving):</p><p style="margin:0 0 14px"><img src="cid:logo" alt="Logo" style="max-width:240px;background:#fff;border:3px solid #1a1033;border-radius:10px"></p>'
@@ -1659,7 +1755,7 @@ function listingChanges_(old, now) {
     ['Address', addr],
     ['Area served', function (o) { return o.area; }],
     ['Details', function (o) { return o.other; }],
-    ['Licensed & Insured', function (o) { return o.licensed ? 'Yes' : 'No'; }],
+    ['Licensed & Insured', function (o) { return o.licensed ? 'Yes' : ''; }],
     ['Logo', function (o) { return o.logoId ? 'logo' : ''; }]
   ];
   var out = [];
