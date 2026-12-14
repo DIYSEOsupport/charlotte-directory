@@ -2115,6 +2115,8 @@ function busy(msg){var b=$('busy');if(msg){$('busyT').textContent=msg;b.classLis
   busy('Confirming your email');
   var tries=0;
   (function go(){jsonpCall('confirm='+encodeURIComponent(decodeURIComponent(code)),function(r,why){
+    /* in-app mail browsers block this script call: open the script's own confirm page instead */
+    if(!r&&/blocked/.test(why||'')){location.replace(CSV_URL+'?confirm='+encodeURIComponent(decodeURIComponent(code)));return}
     /* server busy: try twice more before saying Oops */
     if((!r||r.res==='error')&&++tries<3){setTimeout(go,4000);return}
     busy(false);confirming=false;syncSaves();

@@ -442,7 +442,10 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape')$('errPop').
   busy('Confirming your email');linkBusy=true;
   var cb='cfm'+Date.now(),sc=document.createElement('script'),t=setTimeout(function(){fin(null,'no answer after 20 s')},20000);
   function fin(r,why){
-    clearTimeout(t);delete window[cb];sc.remove();busy(false);mineWait=false;linkDone();setSignedIn('');
+    clearTimeout(t);delete window[cb];sc.remove();
+    /* in-app mail browsers block this script call: open the script's own confirm page instead */
+    if(!r&&/blocked/.test(why||'')){location.replace(ENDPOINT+'?confirm='+encodeURIComponent(decodeURIComponent(code)));return}
+    busy(false);mineWait=false;linkDone();setSignedIn('');
     if(r&&r.res==='done')errPop("You're pending!",['Email confirmed. We will email you when '+(r.name||'your business')+' is live, usually within a few hours.'],true);
     else if(r&&r.res==='used')errPop('All set',['This link was already used. We will email you when your listing is live.'],true);
     else{why=r?'server reply: '+r.res:why;reportErr('confirm link (form)',why);errPop('Oops',['Could not confirm right now. Please tap the link in your email again in a minute, or email us.','Detail: '+why])}
@@ -466,6 +469,8 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape')$('errPop').
   }
   function fin(r,why){
     clearTimeout(t);window[cb]=function(){};sc.remove();
+    /* in-app mail browsers block this script call: open the script's own removal page instead */
+    if(!r&&/blocked/.test(why||'')){location.replace(ENDPOINT+'?confirmRemove='+encodeURIComponent(decodeURIComponent(code)));return}
     if((!r||r.res==='error')&&++tries<3){setTimeout(go,4000);return}
     busy(false);mineWait=false;linkDone();setSignedIn('');
     /* a retry that finds the code used means the earlier slow try did remove it */
