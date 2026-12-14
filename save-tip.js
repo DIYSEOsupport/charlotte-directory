@@ -33,6 +33,9 @@
   function start() {
     var ia = document.getElementById('inApp');
     if (!force && ia && ia.classList.contains('show')) return;
+    // A confirm or removal link is being handled (the page shows its "Confirming" overlay): no pop-up now, it comes on a later visit
+    var bz = document.getElementById('busy');
+    if (!force && bz && bz.classList.contains('show')) return;
 
     var css = document.createElement('style');
     css.textContent =

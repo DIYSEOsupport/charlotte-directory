@@ -624,7 +624,6 @@ input,textarea,select,option,#printArea{text-transform:none}
   </div></div>
         <div class="panel" id="panel"></div>
   </div>
-</div>
 
 <main class="wrap">
   <div id="dbg" style="display:none;background:#fff;border:3px solid var(--ink);border-radius:12px;padding:12px;margin-top:12px;font-size:12px;word-break:break-word"></div>
@@ -709,12 +708,14 @@ try{ops=JSON.parse(localStorage.getItem('ccdir-ops')||'{}')}catch(e){}
 try{hasUser=localStorage.getItem('ccdir-user')||''}catch(e){}
 function saveOps(){try{localStorage.setItem('ccdir-ops',JSON.stringify(ops))}catch(e){}}
 function jwtInfo(t){try{var b=t.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');return JSON.parse(decodeURIComponent(escape(atob(b))))}catch(e){return null}}
+/* a visitor hit an error they can't get past: tell the owner (server emails max 5 a day) */
+function reportErr(step,detail){try{new Image().src=CSV_URL+'?errreport=1&step='+encodeURIComponent(step)+'&detail='+encodeURIComponent(String(detail||'').slice(0,300))+'&ua='+encodeURIComponent(navigator.userAgent.slice(0,200))+'&page='+encodeURIComponent(location.pathname)+'&t='+Date.now()}catch(e){}}
 function jsonpCall(params,cb,timeoutMs){
   var n='_sv'+Date.now()+Math.floor(Math.random()*1e4),s=document.createElement('script'),done=false;
   function clean(){try{delete window[n]}catch(e){window[n]=undefined}if(s.parentNode)s.parentNode.removeChild(s)}
   window[n]=function(o){if(done)return;done=true;clean();cb(o)};
-  s.onerror=function(){if(done)return;done=true;clean();cb(null)};
-  setTimeout(function(){if(done)return;done=true;clean();cb(null)},timeoutMs||15000);
+  s.onerror=function(){if(done)return;done=true;clean();cb(null,'script blocked or network error')};
+  setTimeout(function(){if(done)return;done=true;clean();cb(null,'no answer after '+(timeoutMs||15000)/1000+' s')},timeoutMs||15000);
   s.src=CSV_URL+'?'+params+'&callback='+n;
   document.head.appendChild(s);
 }
@@ -759,7 +760,7 @@ function syncSaves(){
       if(Object.keys(later).length)syncSaves();
     }else if(r&&r.error==='LOGIN_EXPIRED'){acct.token='';acct.exp=0;try{localStorage.removeItem('ccdir-token')}catch(e){}if(!syncWarned){syncWarned=true;errPop('Sign in again, neighbor!','Your login timed out. Log in again to keep favorites on all your devices.')}}
     else if(!syncRetried){syncRetried=true;setTimeout(syncSaves,3000)}
-    else if(!syncWarned){syncWarned=true;errPop('Whoa there, neighbor!','The server was too slow to save favorites online just now. They are still saved on this device, and we\'ll keep trying in the background.')}
+    else if(!syncWarned){syncWarned=true;reportErr('save favorites','server reply: '+(r?r.error:'none, no answer'));errPop('Whoa there, neighbor!','The server was too slow to save favorites online just now. They are still saved on this device, and we\'ll keep trying in the background.')}
   },21000);
 }
 function setAcct(token){
@@ -2113,7 +2114,7 @@ function busy(msg){var b=$('busy');if(msg){$('busyT').textContent=msg;b.classLis
   try{history.replaceState(null,'',location.pathname)}catch(e){}
   busy('Confirming your email');
   var tries=0;
-  (function go(){jsonpCall('confirm='+encodeURIComponent(decodeURIComponent(code)),function(r){
+  (function go(){jsonpCall('confirm='+encodeURIComponent(decodeURIComponent(code)),function(r,why){
     /* server busy: try twice more before saying Oops */
     if((!r||r.res==='error')&&++tries<3){setTimeout(go,4000);return}
     busy(false);confirming=false;syncSaves();
@@ -2121,7 +2122,7 @@ function busy(msg){var b=$('busy');if(msg){$('busyT').textContent=msg;b.classLis
     if(r&&r.res==='done')jsonpCall('runcheck='+encodeURIComponent(decodeURIComponent(code)),function(){},120000);
     if(r&&r.res==='done')errPop("You're pending!",['Email confirmed. We will email you when '+(r.name||'your business')+' is live, usually within a few hours.'],true);
     else if(r&&r.res==='used')errPop('All set',['This link was already used. We will email you when your listing is live.'],true);
-    else errPop('Oops',['Could not confirm right now. Please tap the link in your email again in a minute, or email us.']);
+    else{why=(r?'server reply: '+r.res:why)+', tries: '+tries;reportErr('confirm link (index)',why);errPop('Oops',['Could not confirm right now. Please tap the link in your email again in a minute, or email us.','Detail: '+why])}
   },25000)})();
 })();
 (function(){
@@ -2193,6 +2194,6 @@ document.addEventListener('visibilitychange',function(){if(!document.hidden)load
     <img src="logos/footer-logo.webp?v=1" alt="DIYSEO">
   </a>
 </footer>
-<script src="save-tip.js?v=13" defer></script>
+<script src="save-tip.js?v=14" defer></script>
 </body>
 </html>
