@@ -432,6 +432,21 @@ function errPop(title,lines,quiet){
 }
 /* a visitor hit an error they can't get past: tell the owner (server emails max 5 a day) */
 function reportErr(step,detail){try{new Image().src=ENDPOINT+'?errreport=1&step='+encodeURIComponent(step)+'&detail='+encodeURIComponent(String(detail||'').slice(0,300))+'&ua='+encodeURIComponent(navigator.userAgent.slice(0,200))+'&page='+encodeURIComponent(location.pathname)+'&t='+Date.now()}catch(e){}}
+/* Call the script WITHOUT Google cookies: with several Google accounts signed in (Safari, mail-app browsers) Google rejects the cookie-carrying script-tag call. Falls back to the script tag. */
+function callScript(query,cb,ms){
+  var done=false,ctl=window.AbortController?new AbortController():null;
+  var to=setTimeout(function(){if(done)return;done=true;if(ctl)ctl.abort();cb(null,'no answer after '+ms/1000+' s')},ms);
+  function viaScript(){
+    var n='cs'+Date.now()+Math.floor(Math.random()*1e4),s=document.createElement('script');
+    window[n]=function(o){if(done)return;done=true;clearTimeout(to);s.remove();cb(o)};
+    s.onerror=function(){if(done)return;done=true;clearTimeout(to);s.remove();cb(null,'script blocked or network error')};
+    s.src=ENDPOINT+'?'+query+'&callback='+n;document.body.appendChild(s);
+  }
+  fetch(ENDPOINT+'?'+query+'&callback=cb',{credentials:'omit',signal:ctl?ctl.signal:undefined}).then(function(r){if(!r.ok)throw 0;return r.text()}).then(function(t){
+    var m=/^[^(]*\(([\s\S]*)\);?\s*$/.exec(t);if(!m)throw 0;var o=JSON.parse(m[1]);
+    if(done)return;done=true;clearTimeout(to);cb(o);
+  }).catch(function(){if(!done)viaScript()});
+}
 $('epGo').onclick=function(){$('errPop').classList.remove('show')};
 $('errPop').addEventListener('click',function(e){if(e.target===this)this.classList.remove('show')});
 document.addEventListener('keydown',function(e){if(e.key==='Escape')$('errPop').classList.remove('show')});
@@ -440,9 +455,8 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape')$('errPop').
   var code=(location.search.match(/[?&]confirm=([^&#]+)/)||[])[1];if(!code)return;
   try{history.replaceState(null,'',location.pathname)}catch(e){}
   busy('Confirming your email');linkBusy=true;
-  var cb='cfm'+Date.now(),sc=document.createElement('script'),t=setTimeout(function(){fin(null,'no answer after 20 s')},20000);
+  callScript('confirm='+encodeURIComponent(decodeURIComponent(code)),fin,20000);
   function fin(r,why){
-    clearTimeout(t);delete window[cb];sc.remove();
     /* in-app mail browsers block this script call: open the script's own confirm page instead */
     if(!r&&/blocked/.test(why||'')){location.replace(ENDPOINT+'?confirm='+encodeURIComponent(decodeURIComponent(code)));return}
     busy(false);mineWait=false;linkDone();setSignedIn('');
@@ -450,25 +464,16 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape')$('errPop').
     else if(r&&r.res==='used')errPop('All set',['This link was already used. We will email you when your listing is live.'],true);
     else{why=r?'server reply: '+r.res:why;reportErr('confirm link (form)',why);errPop('Oops',['Could not confirm right now. Please tap the link in your email again in a minute, or email us.','Detail: '+why])}
   }
-  window[cb]=fin;
-  sc.src=ENDPOINT+'?confirm='+encodeURIComponent(decodeURIComponent(code))+'&callback='+cb;sc.onerror=function(){fin(null,'script blocked or network error')};
-  document.body.appendChild(sc);
 })();
 /* confirm removal link from the email: form.html?confirmRemove=CODE */
 (function(){
   var code=(location.search.match(/[?&]confirmRemove=([^&#]+)/)||[])[1];if(!code)return;
   try{history.replaceState(null,'',location.pathname)}catch(e){}
   busy('Confirming removal');linkBusy=true;
-  var tries=0,cb,sc,t;
+  var tries=0;
   /* server busy (another job holds the lock): try twice more before saying Oops */
-  function go(){
-    cb='cfmr'+Date.now();sc=document.createElement('script');t=setTimeout(function(){fin(null,'no answer after 30 s')},30000);
-    window[cb]=fin;
-    sc.src=ENDPOINT+'?confirmRemove='+encodeURIComponent(decodeURIComponent(code))+'&callback='+cb;sc.onerror=function(){fin(null,'script blocked or network error')};
-    document.body.appendChild(sc);
-  }
+  function go(){callScript('confirmRemove='+encodeURIComponent(decodeURIComponent(code)),fin,30000)}
   function fin(r,why){
-    clearTimeout(t);window[cb]=function(){};sc.remove();
     /* in-app mail browsers block this script call: open the script's own removal page instead */
     if(!r&&/blocked/.test(why||'')){location.replace(ENDPOINT+'?confirmRemove='+encodeURIComponent(decodeURIComponent(code)));return}
     if((!r||r.res==='error')&&++tries<3){setTimeout(go,4000);return}

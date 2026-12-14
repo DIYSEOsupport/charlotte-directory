@@ -710,7 +710,16 @@ function saveOps(){try{localStorage.setItem('ccdir-ops',JSON.stringify(ops))}cat
 function jwtInfo(t){try{var b=t.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');return JSON.parse(decodeURIComponent(escape(atob(b))))}catch(e){return null}}
 /* a visitor hit an error they can't get past: tell the owner (server emails max 5 a day) */
 function reportErr(step,detail){try{new Image().src=CSV_URL+'?errreport=1&step='+encodeURIComponent(step)+'&detail='+encodeURIComponent(String(detail||'').slice(0,300))+'&ua='+encodeURIComponent(navigator.userAgent.slice(0,200))+'&page='+encodeURIComponent(location.pathname)+'&t='+Date.now()}catch(e){}}
+/* Call the script WITHOUT Google cookies: with several Google accounts signed in (Safari, mail-app browsers) Google rejects the cookie-carrying script-tag call. Falls back to the script tag. */
 function jsonpCall(params,cb,timeoutMs){
+  var ms=timeoutMs||15000,done=false,ctl=window.AbortController?new AbortController():null;
+  var to=setTimeout(function(){if(done)return;done=true;if(ctl)ctl.abort();cb(null,'no answer after '+ms/1000+' s')},ms);
+  fetch(CSV_URL+'?'+params+'&callback=cb',{credentials:'omit',signal:ctl?ctl.signal:undefined}).then(function(r){if(!r.ok)throw 0;return r.text()}).then(function(t){
+    var m=/^[^(]*\(([\s\S]*)\);?\s*$/.exec(t);if(!m)throw 0;var o=JSON.parse(m[1]);
+    if(done)return;done=true;clearTimeout(to);cb(o);
+  }).catch(function(){if(done)return;done=true;clearTimeout(to);jsonpScript(params,cb,ms)});
+}
+function jsonpScript(params,cb,timeoutMs){
   var n='_sv'+Date.now()+Math.floor(Math.random()*1e4),s=document.createElement('script'),done=false;
   function clean(){try{delete window[n]}catch(e){window[n]=undefined}if(s.parentNode)s.parentNode.removeChild(s)}
   window[n]=function(o){if(done)return;done=true;clean();cb(o)};
