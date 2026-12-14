@@ -1016,8 +1016,10 @@ function showData(data){
   apply();
   if(!window._cardDone){try{var cm=/[?&]card=([^&]+)/.exec(location.search);if(!cm)window._cardDone=1;else{var cn=decodeURIComponent(cm[1].replace(/\+/g,' ')).trim().toLowerCase();var cb=all.filter(function(x){return x.name.trim().toLowerCase()===cn})[0];if(cb){window._cardDone=1;if(window._cardQ){window._cardQ=0;$('q').value='';st.q='';apply()}openSet[keyOf(cb)]=1;render();var el=document.querySelector('[data-k="'+esc(keyOf(cb))+'"]');if(el)el.scrollIntoView({behavior:'smooth',block:'center'})}else if(all.length&&!window._cardQ){window._cardQ=1;$('q').value=cn;st.q=cn;apply()}}}catch(e){}}
 }
+/* a "See your listing" link (?card=) skips the saved list: it may lack the new listing and would flash "not found" */
+var skipSaved=/[?&]card=/.test(location.search);
 function load(){
-  if(!all.length){
+  if(!all.length&&!skipSaved){
     try{var c=localStorage.getItem('ccdir-data');if(c){lastRaw=c;showData(JSON.parse(c))}}catch(e){}
   }
   if(all.length)$('refreshSpin').classList.add('on');
@@ -1032,7 +1034,7 @@ function load(){
       try{if(raw)localStorage.setItem('ccdir-data',raw)}catch(e){}
     },
     error:function(){
-      $('refreshSpin').classList.remove('on');
+      $('refreshSpin').classList.remove('on');skipSaved=false;
       if(!all.length)$('grid').innerHTML='<div class="err"><h3>Could not load the directory</h3><p>Check your connection and try again in a minute.</p><button class="btn" onclick="load()">Try again</button></div>';
     }
   });
